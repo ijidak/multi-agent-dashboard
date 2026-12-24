@@ -57,6 +57,11 @@ A search or filter goes through `refresh()`: `Model.findMatches` finds the match
 `state.before` and put back afterwards. To add a filter, add a line to `FILTERS` and its rule to
 `filterTest`. [ADR 0010](adrs/0010-search-and-filters.md) has the matching rules.
 
+Reloading is at the end of the script. `savePlace()` runs as the page goes away and `restorePlace()` when it
+opens. Anything new in `state` that a person would miss after a reload belongs in both. `comeBack()`,
+`whenCalm()` and `busy()` decide when to reload. [ADR 0012](adrs/0012-keeping-an-open-page-current.md) has
+the rules.
+
 A line of data that can't be read is counted in a notice and doesn't stop the others.
 [ADR 0007](adrs/0007-dashboard-layout-and-colors.md) covers the layout, colors and safety rules.
 
@@ -78,7 +83,20 @@ that prompt, where it belongs.
 
 Besides the files in [`docs/data-format.md`](../docs/data-format.md), the data folder holds
 `session-notes.json`, which remembers facts about a turn in progress
-([ADR 0008](adrs/0008-session-notes.md)).
+([ADR 0008](adrs/0008-session-notes.md)), and `swimlanes.backup.html`, the page as it was before the last
+`upgrade-page`.
+
+## Speed
+
+Measured on 2026-12-24 on an Apple silicon Mac, with 500 swimlanes of 40 nodes and prompts and replies
+averaging 1,600 characters, which makes a file of 51 MB:
+
+| | Target | Measured |
+|---|---|---|
+| Page ready to use | 2 s | 0.3 s |
+| One write | 1 s | 0.35 s |
+
+The tests check both with a similar history.
 
 ## The hooks
 

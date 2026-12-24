@@ -31,3 +31,7 @@ jobs:
         run: node --test tests/dashboard_browser.test.mjs
         env:
           PYTHON: python
+      - name: Reload the live page and open an exported copy
+        run: node --test tests/live_page.test.mjs
+        env:
+          PYTHON: python
