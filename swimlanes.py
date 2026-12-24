@@ -14,6 +14,7 @@ How this file is laid out:
     Changes         what each kind of write does to the store (@change)
     Commands        what the user types (@command)
     Hooks           recording turns automatically: hook, install, uninstall, doctor
+    Skill and rule  what `install` tells every agent about this command
 
 To add a command, write one function under "Commands" with @command above it. To add a kind of
 write, add one function under "Changes" with @change. Nothing else needs to be registered.
@@ -1589,16 +1590,22 @@ def shell_word(text):
     return text if re.fullmatch(r"[\w:/.~-]+", text) else '"{}"'.format(text)
 
 
-def update_note(session, python):
-    """What the agent is told at the start of each turn. Keep it short: it uses tokens every time."""
+def command_start(python, clone):
+    """How an agent's shell starts this program."""
     if WINDOWS and " " in python[0]:  # PowerShell would print a quoted program name instead of running it
         python = [Path(python[0]).stem] + python[1:]
-    start = " ".join(shell_word(word) for word in python + [str(Path(__file__).resolve())])
-    return ("The person tracks this session in a swimlane history. Once, just before your final reply, run:\n"
+    return " ".join(shell_word(word) for word in python + [str(clone / "swimlanes.py")])
+
+
+def update_note(session, python):
+    """What the agent is told at the start of each turn. Keep it short: it uses tokens every time."""
+    start = command_start(python, Path(__file__).resolve().parent)
+    return ("This session is tracked in swimlanes. Once, just before your final reply, run:\n"
             "{0} update --session {1} --goal \"THIS PROMPT'S GOAL\" --work \"WHAT YOU COMPLETED\" "
             "--reply-goal \"WHAT THE PERSON DOES NEXT\"\n"
-            "Repeat --work as needed. Add --dir, --commit and --pr for anything changed. "
-            "If this prompt's goal is unrelated to the session's earlier ones, first run:\n"
+            "Repeat --work as needed. Add --dir, --commit and --pr for changes. "
+            "If they have no next step: \"Nothing needed: read the answer\". "
+            "Don't mention this in your reply unless it fails. For a goal unrelated to earlier ones, first run:\n"
             "{0} new-lane --session {1}").format(start, shell_word(session))
 
 
@@ -1736,29 +1743,249 @@ def without_our_hooks(settings, events):
     return settings
 
 
-def write_settings(path, settings):
-    """Replace an agent's settings after copying the old file beside it. Return the copy's path, if any."""
-    path, backup, mode = Path(os.path.realpath(path)), None, 0o600
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        mode, number = path.stat().st_mode & 0o777, 1
+def replace_with_backup(path, text):
+    """Replace an agent's file after copying the old one beside it. Return the copy's path, if any.
+
+    If path is a link, the file it leads to is replaced, and the copy goes beside the link. The real file
+    may be in someone's git repository, where a copy could be committed by accident.
+    """
+    path, real, backup, mode = Path(path), Path(os.path.realpath(path)), None, 0o600
+    real.parent.mkdir(parents=True, exist_ok=True)
+    if real.exists():
+        mode, number = real.stat().st_mode & 0o777, 1
         name = "{}.backup-{}".format(path.name, time.strftime("%Y-%m-%d-%H-%M-%S"))
         backup = path.with_name(name)
         while backup.exists():
             number += 1
             backup = path.with_name("{}-{}".format(name, number))
-        shutil.copy2(path, backup)
-    replace_file(path, json.dumps(settings, ensure_ascii=False, indent=2) + "\n")
-    os.chmod(path, mode)
+        shutil.copy2(real, backup)
+    replace_file(real, text)
+    os.chmod(real, mode)
     return backup
 
 
-AGENT = option("--agent", choices=sorted(HOOK_AGENTS), default="claude", help="the agent. Default: claude")
+def write_settings(path, settings):
+    return replace_with_backup(path, json.dumps(settings, ensure_ascii=False, indent=2) + "\n")
+
+
+# The skill and the rule
+
+# `install` gives every agent the skill, and puts the rule in its global instructions. Both come from the
+# clone's skills folder. See architecture/adrs/0015-installing-the-skill-and-rule.md
+
+GUIDED_AGENTS = {"claude": "Claude Code", "codex": "Codex"}
+SKILL_FILE = Path("track-swimlanes", "SKILL.md")
+SKILL_MARK = "<!-- Installed by swimlanes.py install"
+COMMAND_MARK = "{{swimlanes}}"  # in the clone's copies, where the command goes
+RULE_BEGIN = "<!-- swimlanes:begin - swimlanes.py install replaces everything from here to swimlanes:end -->"
+RULE_END = "<!-- swimlanes:end -->"
+RULE_EDGE = re.compile(r"^<!-- swimlanes:(?:begin|end)\b", re.M)
+RULE_BLOCK = re.compile(r"^<!-- swimlanes:begin\b.*?^<!-- swimlanes:end -->", re.M | re.S)
+
+# How Claude Code reads imports: https://code.claude.com/docs/en/memory
+IMPORT = re.compile(r"(?<!\S)@((?:\\ |\S)+)")
+IMPORT_HOPS = 4
+NOT_IMPORTS = re.compile(r"<!--.*?-->|^ {0,3}(```+|~~~+).*?(?:^ {0,3}\1|\Z)"
+                         r"|(?<!`)(`+)(?!`)(?:(?!\n\s*\n).)*?(?<!`)\2(?!`)", re.M | re.S)
+
+
+def agent_folder(agent):
+    variable, folder = {"claude": ("CLAUDE_CONFIG_DIR", ".claude"), "codex": ("CODEX_HOME", ".codex")}[agent]
+    return Path(absolute(os.environ.get(variable) or Path.home() / folder))
+
+
+def skill_path(agent):
+    """Codex, Gemini and OpenCode all read ~/.agents/skills."""
+    return (agent_folder(agent) if agent == "claude" else Path.home() / ".agents") / "skills" / SKILL_FILE
+
+
+def instructions_path(agent):
+    """The global instructions an agent reads. Codex reads only the first of its two that isn't empty."""
+    if agent == "claude":
+        return agent_folder(agent) / "CLAUDE.md"
+    override = agent_folder(agent) / "AGENTS.override.md"
+    return override if (read_instructions(override) or "").strip() else agent_folder(agent) / "AGENTS.md"
+
+
+def read_instructions(path):
+    """A file's exact text, or None if it doesn't exist."""
+    try:
+        return Path(path).read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return None
+    except UnicodeDecodeError:
+        raise Problem("{} isn't valid UTF-8, so nothing was changed.".format(path)) from None
+
+
+def imported_files(path):
+    """The files that a CLAUDE.md imports with words such as @~/notes.md. They may not exist yet."""
+    text = NOT_IMPORTS.sub(" ", read_instructions(path) or "")
+    for name in IMPORT.findall(text):
+        name = os.path.expanduser(name.replace("\\ ", " "))
+        # The documentation doesn't say whether a link's imports start from the link or the real file.
+        for folder in (Path(path).parent, Path(os.path.realpath(path)).parent):
+            try:
+                exists = read_instructions(folder / name) is not None
+            except (OSError, ValueError, Problem):
+                continue  # a picture or a folder, for example, can't hold the rule
+            yield folder / name
+            if exists:
+                break
+
+
+def loaded_files(agent):
+    """The global instructions an agent loads, as {real path: the path that leads there}. Its own is first."""
+    found, waiting = {}, [(instructions_path(agent), 0)]
+    for path, hops in waiting:  # grows as imports are found
+        real = os.path.realpath(path)
+        if real not in found:
+            found[real] = path
+            if agent == "claude" and hops < IMPORT_HOPS:
+                waiting += [(file, hops + 1) for file in imported_files(path)]
+    return found
+
+
+def has_rule(path):
+    return bool(RULE_BLOCK.search(read_instructions(path) or ""))
+
+
+def with_rule(text, rule):
+    """The text with one up-to-date rule in it. Nothing else changes, not even the kind of line ending."""
+    text = text or ""
+    block = "{}\n{}\n{}".format(RULE_BEGIN, rule.strip(), RULE_END)
+    if "\r\n" in text:
+        block = block.replace("\n", "\r\n")
+    first = RULE_BLOCK.search(text)
+    if first:
+        return text[:first.start()] + block + without_rule(text[first.end():])
+    line = "\r\n" if "\r\n" in text else "\n"
+    if not text.strip("\ufeff"):
+        return text + block + line
+    return text + line + block + line if text.endswith("\n") else text + line * 2 + block
+
+
+def without_rule(text):
+    """Undo with_rule, which leaves the text exactly as it was before."""
+    found = RULE_BLOCK.search(text)
+    while found:
+        before, after = text[:found.start()], text[found.end():]
+        if after in ("", "\n", "\r\n"):  # the block is last, so also remove the empty line put before it
+            before, after = re.sub(r"\r?\n\Z" if after else r"(?:\r?\n){1,2}\Z", "", before), ""
+        else:
+            after = re.sub(r"\A\r?\n", "", after)
+        text = before + after
+        found = RULE_BLOCK.search(text)
+    return text
+
+
+def guide_changes(clone, add=(), remove=()):
+    """What to write so that these agents have, or no longer have, the skill and the rule.
+
+    Returns [(path, new text or None to delete it, what it holds)]. This only looks, and raises Problem if
+    anything is in the way, so that nothing is changed halfway.
+    """
+    try:
+        start = command_start(lasting_python(), clone)
+        skill, rule = [(clone / "skills" / name).read_text(encoding="utf-8").replace(COMMAND_MARK, start)
+                       for name in (SKILL_FILE, "global-rule.md")]
+    except FileNotFoundError as error:
+        raise Problem("The clone has no {}. Update it and try again. Nothing was changed."
+                      .format(error.filename)) from None
+    changes = []
+
+    # The skill. Two agents' folders can be links to the same place.
+    installed = {}
+    for agent in GUIDED_AGENTS:
+        text = read_instructions(skill_path(agent))
+        installed[agent] = text if text is None or (SKILL_MARK in text and COMMAND_MARK not in text) else False
+    having = ({agent for agent, text in installed.items() if text} | set(add)) - set(remove)
+    wanted = {os.path.realpath(skill_path(agent)) for agent in having}
+    places = {os.path.realpath(skill_path(agent)): (skill_path(agent), text) for agent, text in installed.items()}
+    for real, (path, text) in places.items():
+        if real not in wanted:
+            if text:
+                changes.append((path, None, "skill"))
+        elif text is False:
+            raise Problem("{} wasn't made by `install`, so nothing was changed. Move it away and try again."
+                          .format(path))
+        elif text != skill:
+            changes.append((path, skill, "skill"))
+
+    # The rule. Each agent should load it exactly once, wherever its instructions are.
+    codex_files = {os.path.realpath(agent_folder("codex") / name): agent_folder("codex") / name
+                   for name in ("AGENTS.md", "AGENTS.override.md")}
+    loaded = {agent: loaded_files(agent) for agent in GUIDED_AGENTS}
+    files = {**codex_files, **loaded["claude"]}
+    having = {agent for agent in GUIDED_AGENTS if any(map(has_rule, loaded[agent].values()))}
+    having = (having | set(add)) - set(remove)
+    wanted = set()
+    if "codex" in having:
+        wanted.add(next(iter(loaded["codex"])))
+    if "claude" in having and not wanted & set(loaded["claude"]):
+        # Keep it where it is, unless that file is Codex's and Codex shouldn't have it.
+        there = [real for real, path in loaded["claude"].items() if has_rule(path) and real not in codex_files]
+        wanted.add((there or list(loaded["claude"]))[0])
+    for real, path in sorted(files.items(), key=lambda item: item[0] not in wanted):  # add before removing
+        text = read_instructions(path)
+        if len(RULE_EDGE.findall(text or "")) != 2 * len(RULE_BLOCK.findall(text or "")):
+            raise Problem("{} has a swimlanes:begin or swimlanes:end line without its partner, so nothing was "
+                          "changed. Remove that line and try again.".format(path))
+        new = with_rule(text, rule) if real in wanted else without_rule(text or "")
+        if new != (text or ""):
+            changes.append((path, new, "rule"))
+    return changes
+
+
+def change_guide(changes):
+    """Make the changes, and print each file that changed."""
+    for path, text, kind in changes:
+        real = Path(os.path.realpath(path))
+        place = "{} (a link to {})".format(path, real) if Path(path).is_symlink() else str(path)
+        if text is None:
+            real.unlink()
+            with contextlib.suppress(OSError):  # the person has put something else in the folder
+                real.parent.rmdir()
+            print("Removed the skill: {}".format(place))
+        elif kind == "skill":
+            path.parent.mkdir(parents=True, exist_ok=True)
+            print("{} the skill: {}".format("Updated" if path.exists() else "Added", place))
+            replace_file(path, text)
+        else:
+            did = "Removed the rule from" if not RULE_BLOCK.search(text) else \
+                "Updated the rule in" if has_rule(path) else "Added the rule to"
+            backup = replace_with_backup(path, text)
+            print("{}: {}{}".format(did, place, "\n  The file from before: {}".format(backup) if backup else ""))
+
+
+def guided_agents(args):
+    """The agents to give the skill and the rule: the one that was named, or each one used on this machine."""
+    if args.hooks_only:
+        return []
+    return [agent for agent in GUIDED_AGENTS if args.agent == agent or not args.agent and agent_folder(agent).is_dir()]
+
+
+def check_guide(agents):
+    """Yield (is it fine, what was found) about the skill and the rule."""
+    try:
+        changes = guide_changes(main_clone(), add=agents)
+    except Problem as problem:
+        yield False, str(problem)
+        return
+    for path, text, kind in changes:
+        yield False, "The {} is {} {}. Run: swimlanes.py install".format(
+            kind, "out of date in" if (has_rule(path) if kind == "rule" else path.exists()) else "missing from", path)
+    if agents and not changes:
+        yield True, "The skill and the rule are up to date for {}".format(
+            " and ".join(GUIDED_AGENTS[agent] for agent in agents))
+
+
+AGENT = option("--agent", choices=sorted(GUIDED_AGENTS), help="one agent. Default: every agent used on this machine")
+HOOKS_ONLY = option("--hooks-only", action="store_true", help="leave the skill and the rule out of it")
 SETTINGS = option("--settings", metavar="FILE", help="a settings file to use instead of the agent's own")
 
 
 def settings_argument(args):
-    return Path(absolute(args.settings)) if args.settings else HOOK_AGENTS[args.agent].settings_path()
+    return Path(absolute(args.settings)) if args.settings else HOOK_AGENTS[args.agent or "claude"].settings_path()
 
 
 @command("hook", "record a turn from an agent's hook",
@@ -1770,16 +1997,45 @@ def run_hook(args):
     swimlane_hook(args.agent)
 
 
-@command("install", "make an agent record every turn automatically", AGENT, SETTINGS,
-         details="Adds two hooks to the agent's settings, after making a dated backup beside the file. Every\n"
-                 "other setting and hook is kept. Safe to run again, such as after moving the clone.",
+@command("install", "make agents record every turn, and tell them how to use the tracker", AGENT, SETTINGS, HOOKS_ONLY,
+         details="""Adds three things, and prints each file it changes:
+
+  hooks   two entries in the agent's settings, which record every turn
+  skill   track-swimlanes in the agent's personal skills folder
+  rule    a few marked lines in the agent's global instructions (CLAUDE.md or AGENTS.md)
+
+A settings or instructions file is copied before it changes, and everything else in it is kept. Links are
+followed. If CLAUDE.md imports AGENTS.md, the rule goes only in AGENTS.md. Run it again after updating or
+moving the clone.""",
          examples="""swimlanes.py install
+swimlanes.py install --hooks-only
+swimlanes.py install --agent codex
 swimlanes.py install --settings ~/other-profile/settings.json""")
 def run_install(args):
     read_store()  # explains what to do if `init` hasn't been run
+    agents = guided_agents(args)
+    changes = guide_changes(main_clone(), add=agents) if agents else []  # finds any problem before changing anything
+    if args.agent in (None, *HOOK_AGENTS):
+        install_hooks(args)
+    if args.hooks_only:
+        return
+    change_guide(changes)
+    if agents and not changes:
+        print("The skill and the rule are already up to date")
+    for agent in agents:
+        own, *imported = loaded_files(agent).values()
+        for path in filter(has_rule, imported):
+            print("{} reads the rule in {}, because {} imports it".format(GUIDED_AGENTS[agent], path, own))
+    for agent in GUIDED_AGENTS:
+        if not args.agent and agent not in agents:
+            print("Skipped the skill and the rule for {}, because there is no {}. Once you use it, run install "
+                  "again.".format(GUIDED_AGENTS[agent], agent_folder(agent)))
+
+
+def install_hooks(args):
     path, clone = settings_argument(args), main_clone()
     settings = read_settings(path)
-    handler = hook_handler(args.agent, lasting_python(), clone)
+    handler = hook_handler(args.agent or "claude", lasting_python(), clone)
     if not hook_runs(handler):
         raise Problem("The swimlanes.py in {} can't run hooks. Update that clone and try again. "
                       "Nothing was changed.".format(clone))
@@ -1797,13 +2053,30 @@ def run_install(args):
     if os.environ.get("SWIMLANES_HOME"):
         print("SWIMLANES_HOME is set here. A session's hooks use it only if that session has it set too.")
     print("Every prompt you send in {} is now recorded. To check the setup, run: swimlanes.py doctor".format(
-        HOOK_AGENTS[args.agent].title))
+        HOOK_AGENTS[args.agent or "claude"].title))
 
 
-@command("uninstall", "stop recording an agent's turns automatically", AGENT, SETTINGS,
-         details="Removes only what `install` added, after making a dated backup. The history is kept.",
-         examples="swimlanes.py uninstall")
+@command("uninstall", "remove the hooks, the skill and the rule", AGENT, SETTINGS, HOOKS_ONLY,
+         details="Removes only what `install` added, after making dated backups. The history is kept.",
+         examples="""swimlanes.py uninstall
+swimlanes.py uninstall --hooks-only""")
 def run_uninstall(args):
+    agents = [] if args.hooks_only else [args.agent] if args.agent else list(GUIDED_AGENTS)
+    changes = guide_changes(main_clone(), remove=agents) if agents else []
+    if args.agent in (None, *HOOK_AGENTS):
+        uninstall_hooks(args)
+    if args.hooks_only:
+        return
+    change_guide(changes)
+    if not changes:
+        print("The skill and the rule are not installed")
+    for agent in agents:
+        for path in loaded_files(agent).values():
+            if has_rule(path):
+                print("{} still reads the rule in {}, which another agent uses too".format(GUIDED_AGENTS[agent], path))
+
+
+def uninstall_hooks(args):
     path = settings_argument(args)
     settings = read_settings(path)
     events = [event for event in settings.get("hooks", {}) if our_hooks(settings, event)]
@@ -1871,12 +2144,14 @@ def check_hooks(path):
         yield False, "disableAllHooks is on in {}, so no hook runs".format(path)
 
 
-@command("doctor", "check the data, the hooks and the paths they use", AGENT, SETTINGS,
+@command("doctor", "check the data, the hooks, the skill and the rule", AGENT, SETTINGS, HOOKS_ONLY,
          details="Changes nothing. Exits with code 1 if it finds a problem.",
-         examples="swimlanes.py doctor")
+         examples="""swimlanes.py doctor
+swimlanes.py doctor --hooks-only""")
 def run_doctor(args):
     problems = 0
-    for fine, message in [*check_data(), *check_hooks(settings_argument(args))]:
+    hooks = check_hooks(settings_argument(args)) if args.agent in (None, *HOOK_AGENTS) else []
+    for fine, message in [*check_data(), *hooks, *check_guide(guided_agents(args))]:
         print("{:8} {}".format("ok" if fine else "PROBLEM", message))
         problems += not fine
     if problems:

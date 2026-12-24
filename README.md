@@ -104,6 +104,7 @@ If `open` picks the wrong browser, name one in the `BROWSER` environment variabl
 | [`docs/specification.md`](docs/specification.md) | The original specification, in the owner's words |
 | [`docs/data-format.md`](docs/data-format.md) | The exact data format |
 | [`starter/swimlanes.html`](starter/swimlanes.html) | The dashboard, with no data |
+| [`skills/`](skills/) | The skill and the short rule that `install` gives to every agent |
 | [`samples/`](samples/) | Invented swimlanes, and a script that builds a preview from them |
 | [`tests/`](tests/) | Tests |
 | [`architecture/Architecture.md`](architecture/Architecture.md) | How the parts fit together |
@@ -134,8 +135,8 @@ Python 3.9 or later. On Windows, start it with `py -3 swimlanes.py`. On macOS an
 | `export` | Saves a copy that opens on any computer |
 | `upgrade-page` | Gives your page the newest design and keeps its data |
 | `path` | Prints where the page is |
-| `install`, `uninstall` | Starts or stops [recording Claude Code automatically](#recording-claude-code-automatically) |
-| `doctor` | Checks the data, the hooks and the paths they use |
+| `install`, `uninstall` | Starts or stops [recording Claude Code automatically](#recording-claude-code-automatically), and [tells every agent about the tracker](#telling-every-agent-about-it) |
+| `doctor` | Checks the data, the hooks, the skill and the rule |
 | `hook` | What the installed hooks run. You don't need it yourself |
 
 One turn, from start to finish:
@@ -210,7 +211,7 @@ desktop app and VS Code. Each prompt also gives Claude a short note asking it to
 completed.
 
 - **Your settings are safe.** `install` changes `~/.claude/settings.json`, after copying it to
-  `settings.json.backup-<date>` beside it. Your other hooks and settings are kept. Running it again changes
+  `settings.json.backup-<date>` in the same folder. Your other hooks and settings are kept. Running it again changes
   nothing, and `uninstall` removes only what it added.
 - **Not recorded:** sub-agents, scripts such as `claude -p`, background task notices, scheduled prompts, and
   the prompt that marks a swimlane done.
@@ -220,6 +221,30 @@ completed.
   choose not to be asked again.
 
 It needs Claude Code 2.1.139 or later.
+
+### Telling every agent about it
+
+`install` also gives Claude Code and Codex two things, and prints each file it changes:
+
+| | Claude Code | Codex |
+|---|---|---|
+| The `track-swimlanes` skill, with every detail | `~/.claude/skills/` | `~/.agents/skills/` |
+| A rule of about ten lines that points to it | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` |
+
+Agents then write better goals and summaries, record commits and PRs, and can answer "what was I working on?".
+
+- **Your instructions are safe.** The rule goes between two marker lines, and nothing outside them changes. The
+  file from before is copied to `CLAUDE.md.backup-<date>` or `AGENTS.md.backup-<date>` in the same folder.
+- **Links and imports work.** A linked file stays a link. If your `CLAUDE.md` imports `AGENTS.md`, the rule goes
+  only in `AGENTS.md`, so Claude Code doesn't load it twice.
+- **After a `git pull`, or if you move the clone,** run `install` again. `doctor` says when something is out of date.
+- **An agent you don't use is skipped.** If you start using Codex later, run `install` again.
+- **Only the hooks:** add `--hooks-only` to `install`, `uninstall` or `doctor`.
+- **To change the wording,** edit the files in `skills/` and run `install`. Edits to the installed copies are lost.
+
+Gemini and OpenCode find the skill in `~/.agents/skills/`. Copy the rule into Gemini's own instructions
+yourself, `~/.gemini/GEMINI.md`. These agents have no hook, so the rule tells them to record their own turns.
+[ADR 0015](architecture/adrs/0015-installing-the-skill-and-rule.md) has the reasons.
 
 ### Running the tests
 
