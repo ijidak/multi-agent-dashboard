@@ -44,8 +44,8 @@ $places | ForEach-Object { Get-Item "$env:USERPROFILE\$_" -Force -ErrorAction Si
 Get-ChildItem Env: | Where-Object Name -in 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'SWIMLANES_HOME'
 ```
 
-A file or folder that isn't listed doesn't exist yet, which is normal. On a Mac without Apple's developer tools, `git` or `python3` may open a window
-that offers to install them. Tell the person what it is.
+A file or folder that isn't listed doesn't exist yet, which is normal. On a Mac without Apple's developer tools, `git` or
+`python3` may open a window that offers to install them. Tell the person what it is.
 
 Work out:
 
@@ -103,10 +103,11 @@ Send the person a message like this, with your findings filled in, and **wait fo
 >
 > *(If git or Python is missing)* I also need to install …, with this command: …
 >
+> *(If you couldn't tell)* Do you use Codex on this machine? If not, I'll leave out its files.
+>
 > 1. Shall I go ahead with all of this?
 > 2. *(If Codex is used)* Is the sandbox change all right?
 > 3. What name should your turns have in the history? I'd use …
-> 4. *(If you couldn't tell)* Do you use Codex on this machine?
 
 For the name, suggest the first word of git's `user.name`. If git has none, just ask.
 
@@ -178,27 +179,40 @@ py -3 "$env:USERPROFILE\git\multi-agent-dashboard\swimlanes.py" doctor
 ```
 
 - **Without Codex,** it ends with "Everything works."
-- **With Codex,** expect exactly one `PROBLEM` for now: "Nothing is recorded until you approve the hooks". That is step 5.
+- **With Codex,** expect exactly one `PROBLEM` for now: "Nothing is recorded until you approve the hooks". That is step 5. `doctor`
+  exits with code 1 whenever it finds a problem, so it does here too.
 - **A line that starts with `-`** is information. After `--keep-codex-sandbox`, one of them says "Optional".
 - **Any other `PROBLEM`** says what to do. See also [Common problems](#common-problems).
 
 ## 5. The person approves the Codex hooks
 
-Skip this if Codex isn't used. Codex ignores new hooks until a person trusts them. **Don't do this for them.** Tell them:
+Skip this if Codex isn't used. Codex ignores new hooks until a person trusts them. **Don't do this for them.** You can send
+this together with the message in step 6. If they use Codex in the terminal, tell them:
 
 > 1. In a new terminal, start `codex` and type `/hooks`.
 > 2. Look at the two new hooks, `UserPromptSubmit` and `Stop`. Each command contains `swimlane_hook` and
 >    `git/multi-agent-dashboard`.
 > 3. If you're happy with them, press `t` to trust both.
->
-> In the Codex desktop app, the list is in **Settings > Hooks**.
+
+If they have only the desktop app, tell them:
+
+> 1. In the Codex app, open **Settings > Hooks**.
+> 2. Look at the two new hooks, `UserPromptSubmit` and `Stop`. Each command contains `swimlane_hook` and
+>    `git/multi-agent-dashboard`.
+> 3. If you're happy with them, trust both. This project hasn't tried this in the desktop app yet, so tell me if it looks
+>    different.
 
 When they say it's done, run `doctor` again. It should say "You have approved the hooks" and "Everything works." If they
 decide not to, leave it. Claude Code is recorded either way.
 
 ## 6. Try it
 
-Ask the person to **start a new session** in Claude Code or Codex, send any short prompt and wait for the reply. Then run:
+Tell the person, naming each agent that was set up:
+
+> Please start a **new** session in Claude Code, send any short prompt and wait for the reply. Then do the same in Codex.
+> Tell me when you're done.
+
+Then run:
 
 ```sh
 python3 ~/git/multi-agent-dashboard/swimlanes.py list
@@ -208,7 +222,7 @@ python3 ~/git/multi-agent-dashboard/swimlanes.py list
 py -3 "$env:USERPROFILE\git\multi-agent-dashboard\swimlanes.py" list
 ```
 
-Their prompt should be there. Open the history in their browser:
+There should be one swimlane from each agent. Open the history in their browser:
 
 ```sh
 python3 ~/git/multi-agent-dashboard/swimlanes.py open
@@ -248,12 +262,12 @@ use. If they start using Claude Code or Codex later, run `install` then.
 
 ## Connect another agent
 
-This is for an agent without hooks, such as Gemini or OpenCode. It records its own turns with three commands. It needs
-two things: the skill, and a few lines in its global instructions. Tell the person which files you will change, and get a
-yes.
+This is for an agent without hooks, such as Gemini or OpenCode. It records its own turns with three commands. It has to
+find the skill, and it needs a few lines in its global instructions. If the agent doesn't seem to be installed, ask the person
+first. Tell them which files you will change, and get a yes.
 
-**1. The skill.** If Codex is set up, Gemini and OpenCode already find it in `.agents/skills`. OpenCode also finds Claude
-Code's. Otherwise, copy `skills/track-swimlanes/SKILL.md` from the clone:
+**1. The skill.** If Codex is set up, Gemini CLI and OpenCode already find it in `.agents/skills`, so **don't make a copy**. OpenCode
+also finds Claude Code's. Otherwise, copy `skills/track-swimlanes/SKILL.md` from the clone:
 
 | Agent | Skill, in the home folder | Global instructions |
 |---|---|---|
@@ -299,7 +313,7 @@ Fixed. Please try logging in.
 ```
 
 `list` then shows the swimlane. If this was only a test, `done NAME` moves it to Archived. After each [update](#update), copy
-the skill and the text again.
+the text again, and the skill if you made a copy of it.
 
 **An agent with hooks of its own** can be recorded automatically. That needs a small addition to `swimlanes.py`. See "The
 hooks" in [Architecture.md](architecture/Architecture.md#the-hooks).
