@@ -1,0 +1,68 @@
+# Architecture
+
+**Status:** designed, not built yet. The build plan is in [`../roadmap/`](../roadmap/).
+
+## The parts
+
+```
+ Claude Code (CLI, desktop)      Codex (CLI, desktop)      other agents
+        |  hooks                       |  hooks                 |  run the command themselves
+        +---------------+--------------+------------------------+
+                        v
+                  swimlanes.py          every read and write goes through here
+                        |  write lock, then atomic replace
+                        v
+        ~/agent-swimlanes/swimlanes.html      the page and its data, in one file
+                        |
+                        v
+                   any web browser
+```
+
+| Path in the repo | What it will be |
+|---|---|
+| `swimlanes.py` | The command. Python 3.9+, standard library only |
+| `starter/swimlanes.html` | The starting page with no data. Also the template for upgrades |
+| `skills/track-swimlanes/` | The skill that teaches agents to use the tracker |
+| `SETUP.md` | Setup instructions written for an agent on a new machine |
+| `tests/` | Tests, run on macOS, Linux and Windows by GitHub Actions |
+
+## What happens in a turn
+
+1. The human sends a prompt. A hook records a node for the agent, then gives the agent a short note
+   containing the exact update command.
+2. The agent works. Before its final reply it runs `swimlanes update` once with the goal, what was
+   completed, and any commits or PRs.
+3. The agent finishes. A hook records its final reply as a node for the human.
+
+Hooks capture the turn, so nothing is lost when an agent forgets step 2. The node only keeps its
+provisional goal.
+
+## Token cost
+
+An agent never reads the HTML file. It runs a short command and gets a short answer, so the cost of
+a turn doesn't grow with the history.
+
+## Portability
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Data folder | `~/agent-swimlanes` | `~/agent-swimlanes` | `%USERPROFILE%\agent-swimlanes` |
+| File lock | `fcntl.flock` | `fcntl.flock` | `msvcrt.locking` |
+| Python | `/usr/bin/python3` or newer | `python3` | `py -3` or `python` |
+| Private folder | mode 700 | mode 700 | the user profile's own permissions |
+
+- `install` writes hooks with absolute paths to the interpreter and to this clone, because desktop
+  apps start hooks with a minimal PATH. `doctor` reports a path that has stopped working.
+- On Windows, replacing a file can fail briefly while another program has it open, so the writer retries.
+- The dashboard needs only a browser. The file can be copied anywhere and opened.
+- Every machine keeps its own history. There is no sync between machines.
+
+## Privacy
+
+Prompts can contain private text. The data stays outside every repo, and obvious credentials are
+replaced before saving. That is a safety net, not a guarantee: treat `swimlanes.html` as private and
+think before sharing a filled-in copy.
+
+## Decisions
+
+See [`adrs/`](adrs/).
