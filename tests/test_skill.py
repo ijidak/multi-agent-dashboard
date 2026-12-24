@@ -16,6 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_git_details  # noqa: E402
+from test_codex_hooks import approve  # noqa: E402
 from test_swimlanes import ROOT, SCRIPT, swimlanes  # noqa: E402
 
 BEGIN, END = "<!-- swimlanes:begin", "<!-- swimlanes:end -->"
@@ -39,6 +40,8 @@ class SkillTestCase(test_git_details.TestCase):
                        for folder in (".claude", ".agents")]
 
     def swimlanes(self, *arguments, fails=False):
+        if arguments[0] == "doctor":
+            approve(self.codex)  # the person's own step in Codex, which test_codex_hooks.py covers
         result = subprocess.run([sys.executable, str(self.clone / "swimlanes.py"), *arguments],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         output = (result.stdout + result.stderr).decode("utf-8").replace("\r\n", "\n")
@@ -131,7 +134,7 @@ class InstallTests(SkillTestCase):
 
     def test_only_the_hooks(self):
         self.swimlanes("install", "--hooks-only")
-        self.assertEqual(list(self.files()), [".claude/settings.json"])
+        self.assertEqual(set(self.files()), {".claude/settings.json", ".codex/hooks.json", ".codex/config.toml"})
         self.assertIn("Everything works", self.swimlanes("doctor", "--hooks-only"))
         self.assertIn("The skill is missing from", self.swimlanes("doctor", fails=True))
         self.swimlanes("install")
@@ -168,6 +171,7 @@ class InstallTests(SkillTestCase):
         self.assertIn("Removed the skill: " + str(self.skills[0]), output)
         self.assertIn("Removed the rule from: " + str(self.agents_md), output)
         self.assertEqual(self.files(), {".claude/settings.json": b"{}\n", ".claude/CLAUDE.md": b"", ".codex/AGENTS.md": b"",
+                                        ".codex/hooks.json": b"{}\n", ".codex/config.toml": b"",
                                         ".agents/skills/track-swimlanes/notes.txt": b"Mine"})
         self.assertFalse(self.skills[0].parent.exists())
         self.assertIn("are not installed", self.swimlanes("uninstall"))
