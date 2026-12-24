@@ -180,15 +180,21 @@ class RuleTests(TestCase):
         self.assertEqual([n["actor"] for n in self.nodes()], ["Claude", "Sam"])
         self.assertEqual(self.nodes()[1]["promptOrInstructions"], "Fixed.")
 
-    def test_rule_2_a_second_reply_replaces_the_first(self):
+    def test_rule_2_a_later_reply_is_added_below_the_first(self):
         self.prompt()
         self.handoff("Still working on it.")
         first = self.nodes()[1]
         self.handoff("Now it is fixed.")
         self.assertEqual(len(self.nodes()), 2)
         last = self.nodes()[1]
-        self.assertEqual(last["promptOrInstructions"], "Now it is fixed.")
-        self.assertEqual(last["goal"], "Now it is fixed.")
+        self.assertEqual(last["promptOrInstructions"], "Still working on it.\n\n---\n\nNow it is fixed.")
+        self.assertEqual((last["goal"], last["name"]), (first["goal"], first["name"]))
+        self.handoff("Now it is fixed.")  # the same reply again, as when a pending change is applied twice
+        self.assertEqual(self.nodes()[1], last)
+        self.update(replyGoal="Try it")
+        self.handoff("Try it.\n\n---\n\nThen tell me.")
+        self.assertEqual(self.nodes()[1]["goal"], "Try it")
+        self.assertTrue(self.nodes()[1]["name"].endswith("-try-it"))
         self.assertEqual(last["timestamp"], first["timestamp"])
         self.assert_consistent()
 
