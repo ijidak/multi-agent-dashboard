@@ -51,7 +51,7 @@ test("folders, order and whose turn it is", { skip }, async () => {
   assert.deepEqual(await page.run(() => [...document.querySelectorAll(".folder")].map(folder => folder.innerText.replace(/\s+/g, " "))), ["Active 8", "Archived 4"]);
   const times = await page.run(() => [...document.querySelectorAll(".row time")].map(time => Date.parse(time.dateTime)));
   assert.deepEqual(times, [...times].sort((a, b) => b - a));
-  assert.deepEqual(await page.run(() => [...document.querySelectorAll(".turn")].slice(0, 3).map(turn => turn.innerText)), ["Codex\u2019s turn", "Waiting on you", "Claude\u2019s turn"]);
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll(".turn")].slice(0, 3).map(turn => turn.textContent)), ["Codex\u2019s turn", "Waiting on you", "Claude\u2019s turn"]);
   await page.click(".folder", 1);
   assert.equal((await goals(page)).length, 4);
   assert.equal(await page.run(() => document.querySelectorAll('[data-act="copy-done"]').length), 0);

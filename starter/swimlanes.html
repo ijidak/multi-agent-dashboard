@@ -146,11 +146,11 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
   padding-right: 10px; line-height: 20px;
   border-bottom: 1px solid var(--line);
   cursor: default;
-  content-visibility: auto; contain-intrinsic-size: auto 47px;
+  content-visibility: auto; contain-intrinsic-size: auto 46px; /* the height without padding and border */
 }
 .archived { --done: 0px; }
 .row:hover { background: var(--hover); }
-.row.child { grid-template-rows: 38px; background: var(--nested); contain-intrinsic-size: auto 39px; }
+.row.child { grid-template-rows: 38px; background: var(--nested); contain-intrinsic-size: auto 38px; }
 .row.child:hover { background: var(--hover); }
 .list .row[aria-selected="true"] { background: var(--selected); --ink-3: var(--ink-2); }
 .row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 6px; }
@@ -283,7 +283,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
     --indent: min(calc(var(--depth) * 5px), 30cqw);
     grid-template: "chev who date done copy" 24px "chev goal turn done copy" minmax(22px, auto) /
                    calc(34px + var(--indent)) minmax(0, 1fr) auto var(--done, 32px) 32px;
-    padding: 9px 6px 10px 0; contain-intrinsic-size: auto 66px;
+    padding: 9px 6px 10px 0; contain-intrinsic-size: auto 46px;
   }
   .chev { align-self: start; margin-top: -2px; }
   .who .avatar, .child .avatar { --size: 18px; margin: 0; }
@@ -300,7 +300,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .row.child { grid-template-columns: calc(34px + var(--indent)) minmax(0, 1fr) auto 0 32px; }
   .row:not(.child), .row.child.waits {
     grid-template-areas: "chev who date done copy" "chev goal goal done copy" "chev turn turn done copy";
-    grid-template-rows: 24px auto auto; contain-intrinsic-size: auto 90px;
+    grid-template-rows: 24px auto auto; contain-intrinsic-size: auto 72px;
   }
   .row:not(.child) .goal, .row.waits .goal { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .child:not(.waits) .goal { grid-column: goal-start / date-end; }

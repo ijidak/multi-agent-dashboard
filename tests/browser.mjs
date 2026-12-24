@@ -48,7 +48,7 @@ export async function openBrowser() {
     socket.send(JSON.stringify({ id: last, method, params, sessionId }));
   });
 
-  // Headless Chrome keeps a clipboard of its own, so the person's clipboard isn't touched.
+  // On macOS a headless Chrome keeps a clipboard of its own. Elsewhere this may replace what you last copied.
   await call("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
 
   async function newPage(url, { width = 1280, height = 800, dark = false } = {}) {
@@ -80,6 +80,8 @@ export async function openBrowser() {
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
       return result.value;
     };
+    // Rows off screen are drawn on demand, so let the first frames finish.
+    await run(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
     const mouse = (type, x, y, more = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...more });
     async function click(selector, index = 0, shift = false) {
       const at = await run((css, n) => {
@@ -101,7 +103,8 @@ export async function openBrowser() {
       await send("Input.dispatchKeyEvent", { type: "keyUp", ...event, text: undefined });
     }
     const screenshot = async () => Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64");
-    const clipboard = () => run(() => navigator.clipboard.readText());
+    // Windows stores copied lines with \r\n.
+    const clipboard = async () => (await run(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n");
     return { run, click, press, mouse, resize, setDark, screenshot, clipboard, problems, requests, send };
   }
 
