@@ -37,7 +37,7 @@ turn as if these cases didn't exist.
   prompt, one millisecond earlier. Otherwise the next reply would replace it.
 
 **Turns that continue.** A background task's notice or another `Stop` hook can make Claude finish again
-without a new prompt. The newer reply replaces the older one, as rule 2 in the data format says.
+without a new prompt. The newer reply is added below the older one, as rule 2 in the data format says ([ADR 0013](0013-later-replies-are-added.md)).
 
 ## Consequences
 A turn that the person interrupts, or that ends in an API error, has no `Stop` event. Its swimlane looks

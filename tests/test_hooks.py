@@ -130,14 +130,14 @@ class TurnTests(HookTestCase):
                        "<system-reminder>\nSomething changed.\n</system-reminder>", "", "  \n"):
             self.assertIsNone(self.send(prompt, prompt_id="p2"))
         self.stop("The tests passed.", prompt_id="p2")
-        # Claude finished twice without a new prompt, so the newer reply replaces the older one.
-        self.assertEqual(self.texts(), ["Fix the login bug", "The tests passed."])
+        # Claude finished twice without a new prompt, so the newer reply is added below the older one.
+        self.assertEqual(self.texts(), ["Fix the login bug", "Started the tests.\n\n---\n\nThe tests passed."])
 
-    def test_a_continued_turn_keeps_its_newest_reply(self):
+    def test_a_continued_turn_keeps_every_reply(self):
         self.send()
         self.stop("Done.")
         self.stop("Done, and the tests pass.", stop_hook_active=True)
-        self.assertEqual(self.texts(), ["Fix the login bug", "Done, and the tests pass."])
+        self.assertEqual(self.texts(), ["Fix the login bug", "Done.\n\n---\n\nDone, and the tests pass."])
 
     def test_a_reply_without_a_prompt_or_without_text_is_skipped(self):
         self.stop("From before the hooks were installed")

@@ -51,6 +51,7 @@ LOCK_POLL_SECONDS = 0.05
 REPLACE_SECONDS = 5  # Windows only: how long to retry while another program has the file open
 
 DONE_LINE = "Mark this swimlane done: "
+REPLY_BREAK = "\n\n---\n\n"  # between replies that share a node
 STARTER_PAGE = Path(__file__).resolve().parent / "starter" / "swimlanes.html"
 
 # Text that is clearly a credential. Group 1, where there is one, is kept.
@@ -142,8 +143,11 @@ def one_line(text, limit=None):
 
 
 def provisional_goal(text):
-    """The first 12 words. The length limit is for languages that don't put spaces between words."""
-    return one_line(" ".join(text.split()[:12]), 120) or "Untitled"
+    """The first 12 words, not going past a REPLY_BREAK, so adding a later reply doesn't change it.
+
+    The length limit is for languages that don't put spaces between words.
+    """
+    return one_line(" ".join(text.partition(REPLY_BREAK)[0].split()[:12]), 120) or "Untitled"
 
 
 def build_name(timestamp, goal):
@@ -822,9 +826,9 @@ def apply_handoff(store, fields):
     earlier = [node for node in lane.nodes if when(node["timestamp"]) <= when(fields["at"])]
     node = (earlier or lane.nodes)[-1]
     if store.is_reply(node):
-        if store.has_provisional_goal(node):
-            store.set_goal(lane, node, provisional_goal(fields["text"]))
-        node["promptOrInstructions"] = fields["text"]
+        known = REPLY_BREAK + node["promptOrInstructions"] + REPLY_BREAK
+        if REPLY_BREAK + fields["text"] + REPLY_BREAK not in known:  # a pending change can be applied twice
+            node["promptOrInstructions"] += REPLY_BREAK + fields["text"]
     else:
         node = store.new_node(fields, store.user, node["startDirectory"])
         store.add_node(lane, node)

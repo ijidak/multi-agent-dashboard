@@ -69,14 +69,15 @@ null or an empty list.
 `yyyy-mm-dd-hh-mm-ss-the-goal-in-kebab-case`, in local time. If a name is taken, add `-2`, `-3` and
 so on. The goal part uses only `a-z`, `0-9` and `-`.
 
-A new node starts with a provisional goal, the first 12 words of its text. When the agent first sets
+A new node starts with a provisional goal: the first 12 words of its text, up to any line of `---`. When the agent first sets
 the real goal, the name is rebuilt and every reference to it is updated. After that it never changes.
 
 ## Rules
 
 1. A prompt from the human creates a node whose actor is the agent.
 2. The agent's final reply creates a node whose actor is the human. If the newest node is already a
-   reply, its text is replaced instead, because an agent can finish several times without a new prompt.
+   reply, the new text is added below it after a line of `---`, because an agent can finish several times
+   without a new prompt.
 3. Sub-agent work creates no nodes.
 4. A new node's parent is the newest node in the swimlane, unless the agent names an earlier one.
 5. A session's current swimlane is the newest one that lists that session. If it is done, the next
