@@ -154,7 +154,7 @@
       ],
       "repos": "~/git/multi-agent-dashboard",
       "body": "WHAT WE'RE BUILDING\nThe specification asks for a lot of detail on each commit and PR. An agent should only have to name them; swimlanes.py looks up the rest.\n\nHOW IT SHOULD WORK\n- Given a commit hash and its repository folder, record the full hash, the repo as {organization}/{repo} from the origin remote, the branch, whether it is on origin, and its PR if there is one.\n- Given a PR URL, record its repo, branch, merged state and creation date using the gh command.\n- Add the repository to repositoriesTouched automatically.\n- `refresh` rechecks commits that weren't pushed and PRs that weren't merged, in active swimlanes. It skips anything already settled.\n- Do the git and gh lookups before taking the write lock, so a slow network never blocks other agents.\n- gh is optional. If it is missing, signed out or offline, save what is known, print a short warning and succeed.\n\nDONE WHEN\n- Tests use throwaway git repos and a stand-in gh command, with no network, and pass on all three systems. They cover a worktree, a detached HEAD, no remote, an unpushed commit and a failed gh call.\n- The README explains `refresh`.",
-      "status": "started",
+      "status": "done",
       "prs": [],
       "provides": "`update` accepts just a commit hash or PR URL and fills in the rest, and `refresh` updates pushed and merged status"
     },
