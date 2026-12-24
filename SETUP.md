@@ -222,7 +222,7 @@ python3 ~/git/multi-agent-dashboard/swimlanes.py list
 py -3 "$env:USERPROFILE\git\multi-agent-dashboard\swimlanes.py" list
 ```
 
-There should be one swimlane from each agent. Open the history in their browser:
+There should be one swimlane from each agent. `show NAME`, with a name from the list, says which agent it was. Open the history in their browser:
 
 ```sh
 python3 ~/git/multi-agent-dashboard/swimlanes.py open
@@ -283,10 +283,14 @@ In the copy:
 - If the agent uses another format, keep the text and change only the part between the `---` lines at the top. If it has no
   skills, save the text as a file and give its path in the instructions below.
 
-**2. The instructions.** Copy the text of `skills/global-rule.md` into the agent's global instructions, with the same
-replacement. If OpenCode has no `AGENTS.md` of its own, it reads Claude Code's `CLAUDE.md`, which has the text already.
+If a program shares Codex's or Claude Code's copy and that agent is uninstalled later, it needs a copy of its own then.
 
-**3. Try it.** This is what the agent does in each turn. `SESSION` is a name that it makes up when a thread starts, such as
+**2. The instructions.** Make a copy of the agent's global instructions if the file exists. Then add the text of
+`skills/global-rule.md` to it, with every `{{swimlanes}}` replaced by the command with full paths, as above. Put
+`<!-- swimlane tracker: begin -->` before it and `<!-- swimlane tracker: end -->` after it, so that it's easy to find. If OpenCode has no `AGENTS.md` of its own, it reads Claude Code's `CLAUDE.md`, which has the text already.
+
+**3. Try the commands.** You can run these yourself, with invented text, to see that they work. They are what the other agent
+does in each turn. `SESSION` is a name that it makes up when a thread starts, such as
 `gemini-20260131-0930-k3f9`, and keeps until the thread ends.
 
 At the start of a turn, it records the prompt word for word. At the end, it adds what was done and then records its reply:
@@ -312,8 +316,10 @@ Fixed. Please try logging in.
 '@ | py -3 "$env:USERPROFILE\git\multi-agent-dashboard\swimlanes.py" handoff --session SESSION
 ```
 
-`list` then shows the swimlane. If this was only a test, `done NAME` moves it to Archived. After each [update](#update), copy
-the text again, and the skill if you made a copy of it.
+`list` then shows the swimlane and its name. `done NAME` moves your test to Archived.
+
+**4. Try the agent.** Ask the person to send a prompt in a new session of that agent, and check with `list`. It hasn't been tried
+with the real Gemini or OpenCode, so say so.
 
 **An agent with hooks of its own** can be recorded automatically. That needs a small addition to `swimlanes.py`. See "The
 hooks" in [Architecture.md](architecture/Architecture.md#the-hooks).
@@ -401,13 +407,18 @@ py -3 "$env:USERPROFILE\git\multi-agent-dashboard\swimlanes.py" doctor
 ```
 
 - `upgrade-page` puts the newest design around the same history.
+- `git pull` prints what it updated, such as `1a2b3c4..5d6e7f8`. `git -C CLONE log --oneline 1a2b3c4..5d6e7f8` lists the changes, for
+  telling the person. This guide may have changed too.
+- If you [connected another agent](#connect-another-agent), `install` doesn't look after its files. Copy the text again, and the
+  skill if you made a copy of it.
 - If they said no to the sandbox change, it stays a no. `install` adds it only the first time, or with
   `--open-codex-sandbox`.
 - If Codex's hooks changed, `doctor` says so, and the person approves them again.
 
 ### Back up
 
-**Nothing backs up the history automatically.** This saves one file with everything in it, even while agents are working:
+**Nothing backs up the history automatically.** This saves one file with everything in it, even while agents are working. A
+second backup on the same day replaces the first:
 
 ```sh
 mkdir -p ~/swimlanes-backups
@@ -419,8 +430,8 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\swimlanes-backups" | Out-N
 py -3 "$env:USERPROFILE\git\multi-agent-dashboard\swimlanes.py" export "$env:USERPROFILE\swimlanes-backups\swimlanes-$(Get-Date -Format yyyy-MM-dd).html"
 ```
 
-- Choose a folder on another disk or in a synced folder, so that a broken disk doesn't take both. The file holds every
-  prompt and reply, so choose a private place.
+- This is on the same disk, so a broken disk would take both. Ask the person where else to keep a copy, such as another disk or a
+  synced folder. The file holds every prompt and reply, so it should be a private place.
 - A backup program that copies the whole home folder, such as Time Machine, covers `agent-swimlanes` too.
 - Don't put `agent-swimlanes` itself in a synced folder. Two machines would overwrite each other's work.
 - **To restore,** close the agents, move the damaged `swimlanes.html` out of `agent-swimlanes`, and copy the backup there with
@@ -443,7 +454,7 @@ py -3 "$env:USERPROFILE\multi-agent-dashboard\swimlanes.py" doctor
 ```
 
 Codex asks the person to approve the hooks again. Until `install` runs, nothing is recorded, but no agent is blocked.
-Restart sessions that were open. Update the copies you made for [other agents](#connect-another-agent) too.
+Restart sessions that were open. Update the path in the files of [other agents](#connect-another-agent) too.
 
 ### Move the history to a new machine
 
@@ -490,11 +501,14 @@ python3 ~/git/multi-agent-dashboard/swimlanes.py uninstall
 py -3 "$env:USERPROFILE\git\multi-agent-dashboard\swimlanes.py" uninstall
 ```
 
-- After that, the clone can go. Uninstall first, because the command is in the clone.
-- `agent-swimlanes/swimlanes.html` still opens in any browser. Delete that folder only if the person asks you to delete
-  the history itself.
-- Remove the copies you made for [other agents](#connect-another-agent) yourself.
-- The `.backup-` files stay, and so do Codex's saved approvals of the two hooks, which do nothing by themselves.
+- **To check,** `list --all` still shows the history. `doctor` now reports the hooks, the skill and the rule as missing, which is
+  what you want.
+- **Other agents:** if you [connected one](#connect-another-agent), remove the text and any copy of the skill yourself.
+- **The clone** is of no more use, but ask the person before you delete it. Uninstall first, because the command is in it.
+- **What stays:** the `.backup-` files, including new ones from this uninstall. Files that `install` created, now empty. Codex's
+  saved approvals of the two hooks, which do nothing by themselves.
+- **Tell the person** that `agent-swimlanes/swimlanes.html` in their home folder still opens in any browser, what stays, and to
+  restart sessions that are open. Delete `agent-swimlanes` only if they ask you to delete the history itself.
 - **By hand:** in the hooks of `.claude/settings.json` and `.codex/hooks.json`, delete the entries that contain `swimlane_hook`.
   Delete the two `track-swimlanes` folders, the lines from `swimlanes:begin` to `swimlanes:end`, and `agent-swimlanes` from
   `writable_roots`.
