@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** being built. The dashboard page exists; see the roadmap for the rest. The build plan is in [`../roadmap/`](../roadmap/).
+**Status:** being built. The [roadmap](../roadmap/) shows what is finished.
 
 ## The parts
 
@@ -18,7 +18,7 @@
                    any web browser
 ```
 
-| Path in the repo | What it will be |
+| Path in the repo | What it is, or will be |
 |---|---|
 | `swimlanes.py` | The command. Python 3.9+, standard library only |
 | `starter/swimlanes.html` | The starting page with no data. Also the template for upgrades |
@@ -52,6 +52,40 @@ One `state` object holds the folder, expanded nodes, current row and open node. 
 which swimlanes appear and in what order. Only expanded nodes have rows. A line of data that can't be
 read is counted in a notice and doesn't stop the others. [ADR 0007](adrs/0007-dashboard-layout-and-colors.md)
 covers the layout, colors and safety rules.
+
+## What happens in a write
+
+1. Lock `swimlanes.lock`, trying three times for up to ten seconds each. A hook uses `--quick`: it waits
+   about two seconds, then leaves its change in `pending/`.
+2. Read the page and apply anything in `pending/`, oldest first. A change that can't be applied is
+   renamed to `.failed` and kept.
+3. Make the change in memory. Only the swimlanes it needs are parsed; the other lines are copied as
+   they are.
+4. Write a temporary file, swap it in with `os.replace`, delete the applied pending files and unlock.
+
+A process that dies at any point leaves either the old page or the new one, never part of one. If it
+dies before deleting a pending file, applying that file again changes nothing. Reading takes no lock.
+
+A change carries the time it happened. A reply held up behind the next prompt is therefore put before
+that prompt, where it belongs.
+
+Besides the files in [`docs/data-format.md`](../docs/data-format.md), the data folder holds
+`session-notes.json`, which remembers facts about a turn in progress
+([ADR 0008](adrs/0008-session-notes.md)).
+
+## Adding to swimlanes.py
+
+The file is divided into sections, listed at the top. A command is one function with `@command` above
+it, and a kind of write is one function with `@change`. Nothing else has to be registered, so separate
+features can be added without touching the same lines.
+
+- `submit("kind", ...)` makes one change safely. Hooks pass `quick=True`.
+- `open_store("name")` holds the lock while the caller changes the store, then saves it.
+- `read_store()` is for looking only.
+- `fill_page(page, settings, lines)` puts data into any page that has the two data tags.
+- Raise `Problem` for anything the agent or person should be told.
+
+Do slow work, such as network calls, before calling `submit` or `open_store`.
 
 ## Token cost
 

@@ -3,7 +3,8 @@
 One history of everything you and your coding agents are working on, across Claude Code and Codex, in
 the terminal and in their desktop apps. It looks and works like a web email client.
 
-> **Status: being built.** The dashboard page works with sample data. There is nothing to install yet.
+> **Status: being built.** The [roadmap](roadmap/roadmap.html) shows what is finished. Setup instructions
+> come last, so there is nothing to install yet.
 
 ## The idea
 
@@ -47,6 +48,7 @@ On Windows, use `py -3` in place of `python3`. The page is written to `build/pre
 
 | Path | What it is |
 |---|---|
+| [`swimlanes.py`](swimlanes.py) | The command that records and reads the history |
 | [`docs/specification.md`](docs/specification.md) | The original specification, in the owner's words |
 | [`docs/data-format.md`](docs/data-format.md) | The exact data format |
 | [`starter/swimlanes.html`](starter/swimlanes.html) | The dashboard, with no data |
@@ -59,6 +61,66 @@ On Windows, use `py -3` in place of `python3`. The page is written to `build/pre
 
 The specification mentions Hal, which is the owner's private collection of agent skills. Nothing here
 depends on it.
+
+## The command
+
+`swimlanes.py` holds every swimlane and is the only thing that reads or writes the data. It needs
+Python 3.9 or later. On Windows, start it with `py -3 swimlanes.py`. On macOS and Linux, use
+`python3 swimlanes.py`.
+
+| Command | What it does |
+|---|---|
+| `init` | Creates the data folder and the page. `--name` sets the name your turns are recorded under |
+| `prompt` | Records a prompt from the person. The first one in a session starts a swimlane |
+| `update` | Fills in the current prompt: goal, work completed, folders, repositories, commits and PRs |
+| `handoff` | Records the agent's final reply |
+| `new-lane` | Moves the current prompt into a new swimlane, for an unrelated goal in the same thread |
+| `done`, `reopen` | Archives a swimlane, or makes it active again |
+| `list`, `show` | Prints swimlanes, or one of them. Add `--json` for JSON |
+| `path` | Prints where the page is |
+
+One turn, from start to finish:
+
+```sh
+python3 swimlanes.py init
+echo "Fix the login bug" | python3 swimlanes.py prompt --agent Claude --session 4f1c --surface "Claude Code CLI"
+python3 swimlanes.py update --session 4f1c --goal "Fix the login bug" \
+  --work "Fixed the expired token check" --repo acme/shop --commit 1a2b3c4 --reply-goal "Try logging in"
+echo "Fixed. Please try it." | python3 swimlanes.py handoff --session 4f1c
+python3 swimlanes.py list
+```
+
+Every command has examples in its `--help`.
+
+**Long text.** `prompt` and `handoff` read their text from standard input, so quotes and symbols are safe
+in any shell. `update --stdin` reads its fields as JSON:
+
+```sh
+python3 swimlanes.py update --session 4f1c --stdin < update.json
+```
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new()   # Windows PowerShell 5.1 drops other alphabets without this
+Get-Content -Raw -Encoding utf8 update.json | py -3 swimlanes.py update --session 4f1c --stdin
+```
+
+**Many agents at once.** Writers take turns with a lock. If one can't get the lock in three tries of ten
+seconds, nothing is saved, and the message says who holds the lock and asks the agent to tell you.
+
+**Credentials.** Text that is clearly an API key, token or private key is saved as `[redacted]`. It won't
+catch everything.
+
+**Where the data is.** `~/agent-swimlanes`, or the folder named by the `SWIMLANES_HOME` environment
+variable. To try the command without touching your real history, set that to an empty folder.
+
+### Running the tests
+
+```sh
+python3 -m unittest discover -s tests
+```
+
+They use temporary folders and never touch your data. GitHub Actions runs them on macOS, Linux and
+Windows, with Python 3.9 and the current version.
 
 ## Building it
 
