@@ -12,7 +12,7 @@ And that includes sessions I might have going with Claude Code cli, Codex cli, a
 
 I'm thinking that what I need is a swimlane visualization where each swimlane tracks all of our actions within a thread including activities done by me and activities done by you.
 
-Let's create a beautiful, aesthetically clean and uncluttered but colorful (where the colors are functional and have meaning) dashboard design that feels familar to anyone who has used web based email clients.
+Let's create a beautiful, aesthetically clean and uncluttered but colorful (where the colors are functional and have meaning) dashboard design that feels familiar to anyone who has used web based email clients.
 
 Notes: I need this to be portable as well, so that I can spin it up on any machine on which I do agent work. So, please provide enough information in the repo so that an agent on a different machine of mine can set this up, copy out the starting HTML file from the repo, and start working with the HTML file and create its own skills to share with agents on that machine. Generally I work on macOS, but I also do work on Linux and Windows. So, the instructions should allow any agent setting up this local workflow to set the workflow up on macOS, or Windows, or Linux.
 
@@ -20,9 +20,9 @@ Notes: I need this to be portable as well, so that I can spin it up on any machi
 
 Each swimlane would contain a tree where our initial goal is the root node, and each node in a tree has the following fields:
 
-1. swimlaneName: Every swimlane should be given a unique name that incoporates the date and time we started (e.g. yyyy-mm-dd-hh-mm-ss) and the goal in kebab format (e.g. yyyy-mm-dd-hh-mm-ss-this-is-the-swimlane-goal). The node should have that swimlane name as a field.
+1. swimlaneName: Every swimlane should be given a unique name that incorporates the date and time we started (e.g. yyyy-mm-dd-hh-mm-ss) and the goal in kebab format (e.g. yyyy-mm-dd-hh-mm-ss-this-is-the-swimlane-goal). The node should have that swimlane name as a field.
 1. name: A node name. The node name format should be the same as the swimlane format except that the node name is the sub-goal of the node in kebab format and the created date of the node.
-1. goal: **The goal/sub-goal we're trying to accomplish at this node** and all of it's children. (e.g. it might end up being a leaf node, but generally if there are children the children are simply our next steps as we tried to accomplish an ancestor goal)
+1. goal: **The goal/sub-goal we're trying to accomplish at this node** and all of its children. (e.g. it might end up being a leaf node, but generally if there are children the children are simply our next steps as we tried to accomplish an ancestor goal)
 1. promptOrInstructions: The prompt or instructions at this node (I say prompt or instructions because if you -- the agent -- are the actor then it's called a prompt, and when I'm the actor it's called instructions. But it's basically a prompt as well, even for me. So, you can choose what the field name will be to make it understandable for both me and any agent using this tree format. So, when you give me follow-up tasks, all of the tasks at the end of the turn go into one node for me.)
 1. timestamp: The timestamp indicating when this node was created (so when the task(s) at the end of a turn was given to me or when I gave the prompt to the agent.)
 1. parent: The name of the parent node -- This allows us to render the full tree. The root node would have no parent node name.
@@ -46,7 +46,7 @@ Each swimlane would contain a tree where our initial goal is the root node, and 
 
 ### Avoiding Noise
 
-To avoid noise, nodes are only needed at the beginning and end of turns. For example, work dispatched to sub-agents does not need a node. (e.g. When a user sends a new prompt or when the agent finishes it's turn and hands control back over to the user.)
+To avoid noise, nodes are only needed at the beginning and end of turns. For example, work dispatched to sub-agents does not need a node. (e.g. When a user sends a new prompt or when the agent finishes its turn and hands control back over to the user.)
 
 ### Adding a New Swimlane
 
@@ -66,7 +66,7 @@ A swimlane is really just a tree with a root node. So, the list of swimlanes is 
 
 Sort: The user should be able to sort by Date ascending and descending.
 
-Filter: The user should be able to filder by all of the structured fields on a node.
+Filter: The user should be able to filter by all of the structured fields on a node.
 
 Search: 
 - Search by Goal: The user should be able to search the node list which searches goal text with a syntax like: `goal:some goal text`
@@ -90,7 +90,7 @@ Expanding should push all nodes down to make space for child nodes.
 
 Child nodes should be shown slightly indented. Maybe only 5 pixels to avoid losing a lot of horizontal space, especially because as we expand children of children the indent continues to increase at every level.
 
-Child nodes should started in condensed view themselves and should be expandable as well.
+Child nodes should start in condensed view themselves and should be expandable as well.
 
 #### Details Pane
 
@@ -100,7 +100,7 @@ Viewing the details pane reduces the space for the node list. But the user can u
 
 The details pane should show all of the data in the fields on a node as HTML.
 
-The details pane should have a close button (likely an `x`) so that the details pain can be dismissed to free up more screen real estate.
+The details pane should have a close button (likely an `x`) so that the details pane can be dismissed to free up more screen real estate.
 
 ### Marking a Swimlane Done
 
@@ -110,13 +110,13 @@ Each swimlane should have a "Copy Done Prompt" button that when I click, it copi
 
 Just like for an email web app, we should have a left pane that shows different folders.
 
-For now, the only supported folders are "Active" and Archived".
+For now, the only supported folders are "Active" and "Archived".
 
 The view is identical for both Active and Archived. The only difference is that "Active" shows swimlanes that are not completed. And "Archived" shows swimlanes that have been marked completed.
 
 ## Web App Architecture, Location, and Data Storage
 
-### Web App Arhictecture
+### Web App Architecture
 
 The web app should be fully contained in a single HTML file with the data inside of the HTML file. That way I can copy the file and move it anywhere and everything renders and all of the data is there with it. This makes the entire web app highly portable.
 
