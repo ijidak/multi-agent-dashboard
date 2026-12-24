@@ -17,6 +17,11 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
         python: ["3.9", "3.x"]
+        # GitHub has no Python 3.9 for the newest Ubuntu.
+        exclude:
+          - {os: ubuntu-latest, python: "3.9"}
+        include:
+          - {os: ubuntu-24.04, python: "3.9"}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
