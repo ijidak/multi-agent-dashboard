@@ -1,4 +1,4 @@
-# ADR 0009: How search and filters match
+# ADR 0010: How search and filters match
 
 Date: 2026-12-24
 Status: Accepted

@@ -28,7 +28,7 @@ swimlanes, and be colorful with every color meaning something. It is one file wi
 | Green | Codex | A terminal prompt, and the name |
 | Purple | Any other agent | A diamond, and the name |
 | Yellow | Waiting on you | The words, and a bold row like unread mail |
-| Pink | Found by your search or filters ([ADR 0009](0009-search-and-filters.md)) | Darker text than the rows around it, and "Match" for screen readers |
+| Pink | Found by your search or filters ([ADR 0010](0010-search-and-filters.md)) | Darker text than the rows around it, and "Match" for screen readers |
 
 Nothing else is colored. Folders, selection, links, focus, "Done", "Merged" and "Not pushed yet" are
 neutral and use words. A new color needs a meaning, a line in the key and a row in this table.

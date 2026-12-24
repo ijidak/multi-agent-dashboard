@@ -55,11 +55,10 @@ which swimlanes appear and in what order. Only expanded nodes have rows, and a l
 A search or filter goes through `refresh()`: `Model.findMatches` finds the matching nodes in the open folder,
 `Model.waysTo` works out what to expand, and the list is drawn again. What was expanded before is kept in
 `state.before` and put back afterwards. To add a filter, add a line to `FILTERS` and its rule to
-`filterTest`. [ADR 0009](adrs/0009-search-and-filters.md) has the matching rules.
+`filterTest`. [ADR 0010](adrs/0010-search-and-filters.md) has the matching rules.
 
-A line of data that can't be
-read is counted in a notice and doesn't stop the others. [ADR 0007](adrs/0007-dashboard-layout-and-colors.md)
-covers the layout, colors and safety rules.
+A line of data that can't be read is counted in a notice and doesn't stop the others.
+[ADR 0007](adrs/0007-dashboard-layout-and-colors.md) covers the layout, colors and safety rules.
 
 ## What happens in a write
 
