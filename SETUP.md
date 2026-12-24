@@ -1,7 +1,8 @@
 # Set up the swimlane tracker
 
-**You are an agent, and a person asked you to set this up on their machine.** Read the whole guide first, then
-follow steps 1 to 6 in order. It works on macOS, Linux and Windows.
+**You are an agent, and a person asked you to set this up on their machine.** Read as far as the end of step 6, then follow
+the steps in order. Read the later sections only when a step or the person's request leads there. It works on macOS,
+Linux and Windows.
 
 The tracker keeps one history of everything the person and their agents work on, in Claude Code and Codex. Small
 programs called hooks record each prompt and each final reply. The history is one HTML file on this machine, which
@@ -27,48 +28,51 @@ command.
 ```sh
 git --version
 python3 --version
-ls -ld ~/git/multi-agent-dashboard ~/agent-swimlanes ~/.claude ~/.codex ~/.agents
-ls -ld ~/.claude/settings.json ~/.claude/CLAUDE.md ~/.claude/skills ~/.agents/skills
-ls -ld ~/.codex/hooks.json ~/.codex/config.toml ~/.codex/AGENTS.md ~/.codex/AGENTS.override.md
-env | grep -E '^(CLAUDE_CONFIG_DIR|CODEX_HOME|SWIMLANES_HOME)='
+git config user.name || echo "git has no name"
+ls -ld ~/git/multi-agent-dashboard ~/agent-swimlanes ~/.claude ~/.codex ~/.agents 2>/dev/null || true
+ls -ld ~/.claude/settings.json ~/.claude/CLAUDE.md ~/.claude/skills ~/.agents/skills 2>/dev/null || true
+ls -ld ~/.codex/hooks.json ~/.codex/config.toml ~/.codex/AGENTS.md ~/.codex/AGENTS.override.md 2>/dev/null || true
+env | grep -E '^(CLAUDE_CONFIG_DIR|CODEX_HOME|SWIMLANES_HOME)=' || echo "no variables set"
 ```
 
 ```powershell
 git --version
 py -3 --version
+git config user.name
 $places = 'git\multi-agent-dashboard', 'agent-swimlanes', '.claude', '.codex', '.agents', '.claude\settings.json', '.claude\CLAUDE.md', '.claude\skills', '.agents\skills', '.codex\hooks.json', '.codex\config.toml', '.codex\AGENTS.md', '.codex\AGENTS.override.md'
 $places | ForEach-Object { Get-Item "$env:USERPROFILE\$_" -Force -ErrorAction SilentlyContinue } | Format-List FullName, LinkType, Target
 Get-ChildItem Env: | Where-Object Name -in 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'SWIMLANES_HOME'
 ```
 
-"No such file" is a normal answer here. On a Mac without Apple's developer tools, `git` or `python3` may open a window
+A file or folder that isn't listed doesn't exist yet, which is normal. On a Mac without Apple's developer tools, `git` or `python3` may open a window
 that offers to install them. Tell the person what it is.
 
 Work out:
 
 - **Is anything missing?** You need git, and Python 3.9 or later. On Windows, if `py` isn't found but `python --version` shows
   3.9 or later, use `python` in place of `py -3` everywhere.
-- **Which agents are used here?** `.claude` means Claude Code, and `.codex` means Codex. If neither is there, read
-  [Neither](#neither) now.
-- **Is Claude Code recent enough?** If it's used here, `claude --version` has to show 2.1.139 or later. If it's older, ask the
-  person to update it first.
+- **Which agents are used here?** `.claude` means Claude Code, and `.codex` means Codex. Check with `claude --version` and
+  `codex --version`. If a folder is there but the command isn't, ask the person in step 2 whether they use that agent, because they
+  may have only the desktop app. If they don't, read [Which agents are used](#which-agents-are-used). If neither folder is there,
+  read [Neither](#neither).
+- **Is Claude Code recent enough?** It has to be 2.1.139 or later. If it's older, ask the person to update it first.
 - **Is it already set up?** If the clone and `agent-swimlanes` are both there, go to [Update](#update) instead. If only
   `agent-swimlanes` is there, it holds a history. Setup keeps it.
 - **Is any of these a link?** `ls` shows a link as `file -> real file`. PowerShell shows it under `Target`. Setup keeps the
   link and changes the real file.
-- **Is that real file in a git repository?** Check with `git -C FOLDER status`. Many people keep their settings or global
-  instructions in one.
+- **If one is a link, is the real file in a git repository?** Check with `git -C FOLDER status`, where `FOLDER` is the folder of the
+  real file, not of the link. Many people keep their global instructions in one.
 - **Is one of the three variables set?** Then that folder is used in place of `.claude`, `.codex` or `agent-swimlanes`.
 
 ## 2. Tell the person and get a yes
 
-These are all the changes. Leave out the rows for an agent that isn't used here.
+These are all the changes. Leave out the rows for an agent that isn't used here. A file that doesn't exist yet is created.
 
 | | File, in the home folder | Change |
 |---|---|---|
-| Always | `git/multi-agent-dashboard/` | New: a copy of the project, called the clone. The hooks run from it |
+| Always | `git/multi-agent-dashboard/` | New: a copy of the project, called the clone. The hooks run from it, so it has to stay there |
 | Always | `agent-swimlanes/` | New: the history |
-| Claude Code | `.claude/settings.json` | Two hooks, which record each prompt and final reply |
+| Claude Code | `.claude/settings.json` | Two hooks, which record each prompt and final reply. They also add a short note to each prompt, asking the agent to record its goal and finished work |
 | Claude Code | `.claude/skills/track-swimlanes/` | New: a skill that explains the tracker |
 | Claude Code | `.claude/CLAUDE.md` | The rule: about 12 lines that tell Claude about the tracker. If this file imports `AGENTS.md`, they go only there |
 | Codex | `.codex/hooks.json` | The same two hooks |
@@ -79,15 +83,18 @@ These are all the changes. Leave out the rows for an agent that isn't used here.
 Send the person a message like this, with your findings filled in, and **wait for the answer**:
 
 > I can set up the swimlane tracker. It keeps a history of your work with Claude Code and Codex, which you open in your
-> browser. **It saves every prompt and final reply in full, in a file on this machine.** It doesn't upload them.
+> browser. **It saves every prompt and final reply in full, in a file on this machine.** It doesn't upload them. It removes text
+> that is clearly a password or key, but it won't catch everything. It also adds a short note to each prompt, asking the agent
+> to record its goal and what it finished.
 >
-> Setup will create these folders: …
+> Setup will create these folders and files: …
+> The program's folder has to stay where it is, because the hooks run from it.
 >
 > It will change these files: …
-> Each existing file is copied first, to `<name>.backup-<date>` in the same folder. Your other settings stay as they are.
+> Each one is copied first, to `<name>.backup-<date>` beside it. Your other settings stay as they are.
 >
 > *(If a file is a link)* `~/.codex/AGENTS.md` is a link to `~/notes/AGENTS.md`, in a git repository. The change is made in
-> that file, so you may want to commit it there. I won't commit it.
+> that file, so you may want to commit it there. I won't commit it. The backup goes beside the link, not in the repository.
 >
 > *(If Codex is used)* **One change loosens a safety setting, and you can say no to it.** Codex runs commands in a sandbox
 > that can write only to your project. Setup would let it write to `~/agent-swimlanes` as well. Without this, your turns
@@ -99,8 +106,9 @@ Send the person a message like this, with your findings filled in, and **wait fo
 > 1. Shall I go ahead with all of this?
 > 2. *(If Codex is used)* Is the sandbox change all right?
 > 3. What name should your turns have in the history? I'd use …
+> 4. *(If you couldn't tell)* Do you use Codex on this machine?
 
-For the name, suggest the first name from `git config user.name`.
+For the name, suggest the first word of git's `user.name`. If git has none, just ask.
 
 - **A clear yes to 1:** go on.
 - **No to 2:** go on, and use `--keep-codex-sandbox` in [step 4](#4-set-it-up). If they don't answer 2, treat it as a no.

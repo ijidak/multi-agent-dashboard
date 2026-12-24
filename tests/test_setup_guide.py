@@ -136,7 +136,9 @@ class Machine:
         approve(self.codex)  # what a person does in step 5. An agent never does this
 
     def files(self):
-        return {path.relative_to(self.home).as_posix(): path.read_bytes() for path in self.home.rglob("*") if path.is_file()}
+        """Every file in the home folder, except what PowerShell and Apple's Python put in it when they start."""
+        found = {path.relative_to(self.home).as_posix(): path for path in self.home.rglob("*") if path.is_file()}
+        return {name: path.read_bytes() for name, path in found.items() if name.split("/")[0] not in ("AppData", "Library")}
 
     def lanes(self, page=None):
         text = (page or self.data / "swimlanes.html").read_text(encoding="utf-8")
@@ -278,7 +280,7 @@ class FollowTests(unittest.TestCase):
                 output = machine.run(code)
         self.assertIn("Everything works", output)
         self.check_another_agent(machine)
-        self.assertEqual({name.split("/")[0] for name in machine.files()} - {"Library", "AppData"}, {"git", "agent-swimlanes"})
+        self.assertEqual({name.split("/")[0] for name in machine.files()}, {"git", "agent-swimlanes"})
 
     def test_setting_it_up_by_hand(self):
         machine = self.machine(ways()[-1])
@@ -306,8 +308,8 @@ class FollowTests(unittest.TestCase):
         for folder in (machine.claude, machine.home / ".agents"):
             path = folder / "skills" / "track-swimlanes" / "SKILL.md"
             path.parent.mkdir(parents=True)
-            path.write_text(self.filled("track-swimlanes/SKILL.md", swimlanes.command_start(words, machine.clone)),
-                            encoding="utf-8")
+            path.write_bytes(self.filled("track-swimlanes/SKILL.md", swimlanes.command_start(words, machine.clone))
+                             .encode("utf-8"))
         begin, end = re.search(r"^```\n(<!--.*)\n(<!--.*)\n```$", sections()[BY_HAND], re.M).groups()
         start = swimlanes.command_start(words, machine.clone) if WINDOWS else python + " ~/git/multi-agent-dashboard/swimlanes.py"
         for path in (machine.claude / "CLAUDE.md", machine.codex / "AGENTS.md"):
