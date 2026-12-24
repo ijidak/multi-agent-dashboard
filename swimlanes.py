@@ -1597,6 +1597,15 @@ def command_start(python, clone):
     return " ".join(shell_word(word) for word in python + [str(clone / "swimlanes.py")])
 
 
+def shared_command_start(python, clone):
+    """The same for the rule, whose file people often share between machines, so the clone is under ~."""
+    with contextlib.suppress(ValueError):
+        inside = clone.relative_to(os.path.realpath(Path.home())).as_posix()
+        if not WINDOWS and re.fullmatch(r"[\w/.-]+", inside, re.ASCII):  # a shell doesn't expand ~ inside quotes
+            return " ".join([shell_word(word) for word in python] + ["~/{}/swimlanes.py".format(inside)])
+    return command_start(python, clone)
+
+
 def update_note(session, python):
     """What the agent is told at the start of each turn. Keep it short: it uses tokens every time."""
     start = command_start(python, Path(__file__).resolve().parent)
@@ -1885,9 +1894,9 @@ def guide_changes(clone, add=(), remove=()):
     anything is in the way, so that nothing is changed halfway.
     """
     try:
-        start = command_start(lasting_python(), clone)
-        skill, rule = [(clone / "skills" / name).read_text(encoding="utf-8").replace(COMMAND_MARK, start)
-                       for name in (SKILL_FILE, "global-rule.md")]
+        python = lasting_python()
+        skill, rule = [(clone / "skills" / name).read_text(encoding="utf-8").replace(COMMAND_MARK, start(python, clone))
+                       for name, start in ((SKILL_FILE, command_start), ("global-rule.md", shared_command_start))]
     except FileNotFoundError as error:
         raise Problem("The clone has no {}. Update it and try again. Nothing was changed."
                       .format(error.filename)) from None

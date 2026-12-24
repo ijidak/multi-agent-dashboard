@@ -1,7 +1,7 @@
 ## Swimlane history
 
 The person keeps one history of all agent work, in swimlanes. Its command is `{{swimlanes}}`, and the
-`track-swimlanes` skill explains it.
+`track-swimlanes` skill explains it. If that file isn't on this machine, ignore this section.
 
 - **Sub-agents:** if another agent started you, never write to it.
 - **Claude Code and Codex:** hooks record every prompt and reply. A recorded prompt comes with a note that has an `update` command. Run it once, just before your final reply. List only work confirmed done.

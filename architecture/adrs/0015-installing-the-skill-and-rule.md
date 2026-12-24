@@ -33,6 +33,10 @@ next `install` removes the second copy. An import of a file that `install` is ab
 rest of the file stays the same to the byte, including its line endings, and `uninstall` restores it exactly.
 A begin or end line without its partner stops everything, because guessing could delete the person's text.
 
+**The rule names no particular machine.** People share their global instructions between machines, so the
+rule writes the clone's path with `~` where it can, and says to ignore it where that file doesn't exist. The
+skill keeps full paths, because every machine gets its own copy.
+
 **Backups go beside the link, not the real file.** The real file may be in a repository, where a copy could
 be committed by accident. This now applies to the settings file too.
 

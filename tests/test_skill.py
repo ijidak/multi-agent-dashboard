@@ -59,6 +59,18 @@ class SkillTestCase(test_git_details.TestCase):
 
 
 class InstallTests(SkillTestCase):
+    @unittest.skipIf(os.name == "nt", "Windows keeps the full path")
+    def test_the_rule_has_no_path_that_belongs_to_one_machine(self):
+        moved = self.user_home / "src" / "dashboard"
+        moved.parent.mkdir()
+        self.clone = self.clone.rename(moved)
+        self.swimlanes("install")
+        rule = self.agents_md.read_text(encoding="utf-8")
+        self.assertIn(" ~/src/dashboard/swimlanes.py", rule)
+        self.assertNotIn(str(self.user_home), rule)
+        self.assertIn(str(moved / "swimlanes.py"), self.skills[0].read_text(encoding="utf-8"))
+        self.assertIn("Everything works", self.swimlanes("doctor"))
+
     def test_both_agents_get_both(self):
         output = self.swimlanes("install")
         for path in (*self.skills, self.claude_md, self.agents_md, self.claude / "settings.json"):
