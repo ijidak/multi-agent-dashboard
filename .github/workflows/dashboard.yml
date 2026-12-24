@@ -1,0 +1,33 @@
+name: Dashboard
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check the file and the preview script
+        run: python -m unittest tests/test_dashboard_page.py -v
+      - name: Check the data handling and copied text
+        run: node --test tests/dashboard_model.test.mjs
+      - name: Use the page in Chrome
+        run: node --test tests/dashboard_browser.test.mjs
+        env:
+          PYTHON: python

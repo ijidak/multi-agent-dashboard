@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** designed, not built yet. The build plan is in [`../roadmap/`](../roadmap/).
+**Status:** being built. The dashboard page exists; see the roadmap for the rest. The build plan is in [`../roadmap/`](../roadmap/).
 
 ## The parts
 
@@ -22,6 +22,7 @@
 |---|---|
 | `swimlanes.py` | The command. Python 3.9+, standard library only |
 | `starter/swimlanes.html` | The starting page with no data. Also the template for upgrades |
+| `samples/` | Invented swimlanes and `build_preview.py`, which puts them in a copy of the page |
 | `skills/track-swimlanes/` | The skill that teaches agents to use the tracker |
 | `SETUP.md` | Setup instructions written for an agent on a new machine |
 | `tests/` | Tests, run on macOS, Linux and Windows by GitHub Actions |
@@ -36,6 +37,21 @@
 
 Hooks capture the turn, so nothing is lost when an agent forgets step 2. The node only keeps its
 provisional goal.
+
+## The dashboard page
+
+`starter/swimlanes.html` holds, in this order, the styles, the empty layout, the two data tags and two
+scripts:
+
+| Script | What it does |
+|---|---|
+| `swimlane-model` | Reads the data, works out each tree and whose turn it is, writes the copied text and reads Markdown. It never touches the page, so tests run it in Node |
+| `swimlane-app` | Draws the folders, list and reading pane, and handles the mouse and keyboard |
+
+One `state` object holds the folder, expanded nodes, current row and open node. `shownLanes()` decides
+which swimlanes appear and in what order. Only expanded nodes have rows. A line of data that can't be
+read is counted in a notice and doesn't stop the others. [ADR 0007](adrs/0007-dashboard-layout-and-colors.md)
+covers the layout, colors and safety rules.
 
 ## Token cost
 
