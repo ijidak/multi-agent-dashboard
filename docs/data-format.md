@@ -10,6 +10,7 @@ new `schemaVersion`.
 | `~/agent-swimlanes/swimlanes.html` | The dashboard and all of its data, in one file |
 | `~/agent-swimlanes/swimlanes.lock` | The write lock |
 | `~/agent-swimlanes/pending/` | Changes a hook couldn't write in time, applied by the next writer |
+| `~/agent-swimlanes/session-notes.json` | Facts that last one turn. Not part of the history ([ADR 0008](../architecture/adrs/0008-session-notes.md)) |
 
 `~` is the user's home folder on every operating system (`%USERPROFILE%` on Windows). The
 `SWIMLANES_HOME` environment variable chooses a different folder. Each machine has its own file.
