@@ -35,6 +35,7 @@ On Windows, use `py -3` in place of `python3`. The page is written to `build/pre
 - **Folders:** Active holds unfinished swimlanes and Archived holds finished ones.
 - **Expand:** click `>` to see what came next. Shift-click it to open everything beneath.
 - **Read:** click a row. The pane below shows every field. Drag the bar above it to resize it.
+- **Stay current:** the page loads new data when you come back to its tab. See [Your own dashboard](#your-own-dashboard).
 - **Find:** search, filter or sort from the bar at the top. See [Finding something](#finding-something).
 - **Copy Details:** copies one node as Markdown.
 - **Copy Done Prompt:** copies a prompt to paste into your agent, which marks the swimlane done.
@@ -71,6 +72,30 @@ Branch `main` with Commit pushed `Not yet` finds an unpushed commit on `main`. T
 
 Search and filters apply to the open folder and stay on when you open the other one.
 
+### Your own dashboard
+
+`swimlanes.py init` makes your own page, with your data inside it. These commands look after it. On Windows,
+use `py -3` in place of `python3`.
+
+```sh
+python3 swimlanes.py open                  # open it in your default browser
+python3 swimlanes.py export ~/Desktop      # save a copy to take to another computer
+python3 swimlanes.py upgrade-page          # after a git pull: put the newest design around your data
+```
+
+**New data.** Agents write to the file while your tab is open. When you come back to the tab and the page is
+over 30 seconds old, it reloads and puts you back where you were: folder, sort, search, filters, expanded
+nodes, open node and scroll position. It waits if you are typing or have text selected. The time at the top
+right is when the data was last loaded, and the button beside it refreshes at any moment.
+
+**Copies.** `export` takes a folder or a file name. The copy is one file and needs nothing beside it. It holds
+every prompt and reply in full, so think before sharing it. It isn't updated afterwards.
+
+**New designs.** `upgrade-page` never changes your swimlanes, and agents can keep recording while it runs. The
+page as it was is kept as `swimlanes.backup.html` in the same folder, until the next upgrade.
+
+If `open` picks the wrong browser, name one in the `BROWSER` environment variable.
+
 ## What's here
 
 | Path | What it is |
@@ -105,6 +130,9 @@ Python 3.9 or later. On Windows, start it with `py -3 swimlanes.py`. On macOS an
 | `new-lane` | Moves the current prompt into a new swimlane, for an unrelated goal in the same thread |
 | `done`, `reopen` | Archives a swimlane, or makes it active again |
 | `list`, `show` | Prints swimlanes, or one of them. Add `--json` for JSON |
+| `open` | Opens the dashboard in your default browser |
+| `export` | Saves a copy that opens on any computer |
+| `upgrade-page` | Gives your page the newest design and keeps its data |
 | `path` | Prints where the page is |
 
 One turn, from start to finish:
@@ -191,11 +219,12 @@ don't update it automatically.
 python3 -m unittest tests/test_dashboard_page.py
 node --test tests/dashboard_model.test.mjs
 node --test tests/dashboard_browser.test.mjs
+node --test tests/live_page.test.mjs
 ```
 
-The first needs only Python. The other two need Node 22 or later, and the last one uses the page in a
+The first needs only Python. The others need Node 22 or later, and the last two use the page in a
 headless Chrome with a temporary profile. Set `CHROME` if Chrome is in an unusual place. GitHub Actions
-runs all three on macOS, Linux and Windows. Node is only for testing; the tracker doesn't use it.
+runs them all on macOS, Linux and Windows. Node is only for testing; the tracker doesn't use it.
 
 ## Setting it up on another machine
 
