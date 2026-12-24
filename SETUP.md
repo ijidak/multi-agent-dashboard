@@ -287,7 +287,8 @@ If a program shares Codex's or Claude Code's copy and that agent is uninstalled 
 
 **2. The instructions.** Make a copy of the agent's global instructions if the file exists. Then add the text of
 `skills/global-rule.md` to it, with every `{{swimlanes}}` replaced by the command with full paths, as above. Put
-`<!-- swimlane tracker: begin -->` before it and `<!-- swimlane tracker: end -->` after it, so that it's easy to find. If OpenCode has no `AGENTS.md` of its own, it reads Claude Code's `CLAUDE.md`, which has the text already.
+`<!-- swimlane tracker: begin -->` before it and `<!-- swimlane tracker: end -->` after it, so that it's easy to find.
+If OpenCode has no `AGENTS.md` of its own, it reads Claude Code's `CLAUDE.md`, which has the text already.
 
 **3. Try the commands.** You can run these yourself, with invented text, to see that they work. They are what the other agent
 does in each turn. `SESSION` is a name that it makes up when a thread starts, such as
@@ -588,6 +589,9 @@ If that doesn't help, `hook-problems.log` in `agent-swimlanes` lists what went w
   turn, setting up by hand, updating, backing up, moving, and uninstalling. The turn goes through the installed hooks, which
   are started the way Claude Code and Codex start them, with sample input. The apps themselves aren't run.
 - The page, in Chrome.
+
+**By an agent that had never seen the project,** on 2026-12-24: it followed steps 1 to 6, updating, backing up, connecting Gemini and
+uninstalling, in a throwaway home folder on macOS. A stand-in played the person and the apps.
 
 **Not tested at all:** the commands in [step 3](#3-get-git-and-python), WSL, the rule under Known limits, and the
 Gemini and OpenCode apps.
