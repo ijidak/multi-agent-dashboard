@@ -73,6 +73,7 @@ Python 3.9 or later. On Windows, start it with `py -3 swimlanes.py`. On macOS an
 | `init` | Creates the data folder and the page. `--name` sets the name your turns are recorded under |
 | `prompt` | Records a prompt from the person. The first one in a session starts a swimlane |
 | `update` | Fills in the current prompt: goal, work completed, folders, repositories, commits and PRs |
+| `refresh` | Rechecks commits that weren't pushed and PRs that weren't merged |
 | `handoff` | Records the agent's final reply |
 | `new-lane` | Moves the current prompt into a new swimlane, for an unrelated goal in the same thread |
 | `done`, `reopen` | Archives a swimlane, or makes it active again |
@@ -85,7 +86,7 @@ One turn, from start to finish:
 python3 swimlanes.py init
 echo "Fix the login bug" | python3 swimlanes.py prompt --agent Claude --session 4f1c --surface "Claude Code CLI"
 python3 swimlanes.py update --session 4f1c --goal "Fix the login bug" \
-  --work "Fixed the expired token check" --repo acme/shop --commit 1a2b3c4 --reply-goal "Try logging in"
+  --work "Fixed the expired token check" --commit 1a2b3c4 --reply-goal "Try logging in"
 echo "Fixed. Please try it." | python3 swimlanes.py handoff --session 4f1c
 python3 swimlanes.py list
 ```
@@ -104,6 +105,31 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new()   # Windows PowerShell 5.1 d
 Get-Content -Raw -Encoding utf8 update.json | py -3 swimlanes.py update --session 4f1c --stdin
 ```
 
+**Commits and PRs.** An agent gives only a commit's hash or a PR's URL. `update` looks up the full hash,
+the repository, the branch, whether the commit is on origin and its PR. For a PR it looks up the branch,
+the date and whether it is merged. The repository is added to the node's list too.
+
+```sh
+python3 swimlanes.py update --session 4f1c --commit 1a2b3c4 --repo-dir ~/shop --pr https://github.com/acme/shop/pull/7
+```
+
+- A commit is looked for in each `--repo-dir`, then each `--dir`, then the current folder.
+- PR details come from GitHub's [`gh`](https://cli.github.com) command, which is optional. If it is missing,
+  signed out or offline, everything else is saved and a short warning says what is missing.
+- Anything you give yourself, such as a branch, is kept.
+
+**Keeping them current.** A commit can be pushed, or a PR merged, after it was recorded. Run this at any
+time to catch up:
+
+```sh
+python3 swimlanes.py refresh
+```
+
+It rechecks only the commits that weren't on origin and the PRs that weren't merged, and only in active
+swimlanes. It never runs `git fetch` or changes a repository. If a commit's folder is gone, such as a
+removed worktree, it asks GitHub instead. A commit that is already on origin isn't checked again, so if
+its PR was opened later, run `update` again with the same hash.
+
 **Many agents at once.** Writers take turns with a lock. If one can't get the lock in three tries of ten
 seconds, nothing is saved, and the message says who holds the lock and asks the agent to tell you.
 
@@ -119,7 +145,8 @@ variable. To try the command without touching your real history, set that to an 
 python3 -m unittest discover -s tests
 ```
 
-They use temporary folders and never touch your data. GitHub Actions runs them on macOS, Linux and
+They use temporary folders, throwaway git repositories and a stand-in for `gh`. They need git, and never
+touch your data or the network. GitHub Actions runs them on macOS, Linux and
 Windows, with Python 3.9 and the current version.
 
 ## Building it

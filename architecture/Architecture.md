@@ -32,7 +32,7 @@
 1. The human sends a prompt. A hook records a node for the agent, then gives the agent a short note
    containing the exact update command.
 2. The agent works. Before its final reply it runs `swimlanes update` once with the goal, what was
-   completed, and any commits or PRs.
+   completed, and any commit hashes or PR URLs. The command looks up the rest with git and gh.
 3. The agent finishes. A hook records its final reply as a node for the human.
 
 Hooks capture the turn, so nothing is lost when an agent forgets step 2. The node only keeps its
@@ -84,6 +84,9 @@ features can be added without touching the same lines.
 - `read_store()` is for looking only.
 - `fill_page(page, settings, lines)` puts data into any page that has the two data tags.
 - Raise `Problem` for anything the agent or person should be told.
+
+`GitHub`, `complete_commit` and `complete_pr` look up commits and PRs
+([ADR 0009](adrs/0009-looking-up-commits-and-prs.md)).
 
 Do slow work, such as network calls, before calling `submit` or `open_store`.
 
