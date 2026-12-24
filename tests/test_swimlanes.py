@@ -36,7 +36,14 @@ class TestCase(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         # The space and the accent check that such paths work.
         self.home = Path(folder.name) / "Zoë's data" / "agent-swimlanes"
-        self.start(mock.patch.dict(os.environ, {"SWIMLANES_HOME": str(self.home)}))
+        # A home folder of their own, so that no test can reach the person's ~/.claude, ~/.codex or ~/.agents.
+        self.user_home = Path(folder.name) / "home"
+        self.user_home.mkdir()
+        self.start(mock.patch.dict(os.environ, {
+            "SWIMLANES_HOME": str(self.home), "HOME": str(self.user_home), "USERPROFILE": str(self.user_home),
+            "PYTHONDONTWRITEBYTECODE": "1"}))  # Apple's Python keeps its cache in the home folder
+        for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+            os.environ.pop(name, None)
         self.start(mock.patch.object(swimlanes, "now", self.tick))
         self.clock = datetime(2026, 1, 31, 9, 30, 0, tzinfo=timezone(timedelta(hours=-8)))
         self.run_command("init", "--name", "Sam")

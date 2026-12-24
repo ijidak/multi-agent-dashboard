@@ -84,13 +84,26 @@ export async function openBrowser() {
     await run(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
     const mouse = (type, x, y, more = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...more });
     async function click(selector, index = 0, shift = false) {
-      const at = await run((css, n) => {
-        const found = document.querySelectorAll(css)[n];
-        found?.scrollIntoView({ block: "nearest" });
-        const box = found?.getBoundingClientRect();
-        return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      // Rows get their real height once they are on screen, which can move the target. Wait until it stays put.
+      const at = await run(async (css, n) => {
+        const frame = () => new Promise(done => { requestAnimationFrame(done); setTimeout(done, 100); }); // a hidden tab has no frames
+        let before, at, still = 0;
+        for (let tries = 0; tries < 100 && still < 2; tries += 1) {
+          const found = document.querySelectorAll(css)[n];
+          if (!found) return null;
+          found.scrollIntoView({ block: "nearest" });
+          const box = found.getBoundingClientRect();
+          at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+          const top = document.elementFromPoint(at.x, at.y);
+          at.hit = Boolean(top && (found.contains(top) || top.contains(found)));
+          still = at.hit && before?.x === at.x && before.y === at.y ? still + 1 : 0;
+          before = at;
+          await frame();
+        }
+        return at;
       }, selector, index);
       if (!at) throw new Error(`Nothing to click: ${selector} [${index}]`);
+      if (!at.hit) throw new Error(`Something covers it: ${selector} [${index}]`);
       const modifiers = shift ? 8 : 0;
       await mouse("mouseMoved", at.x, at.y, { button: "none" });
       await mouse("mousePressed", at.x, at.y, { modifiers });

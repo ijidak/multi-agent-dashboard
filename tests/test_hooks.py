@@ -286,6 +286,7 @@ class InstallTests(HookTestCase):
         self.clone = self.folder / "my clone"
         self.clone.mkdir()
         shutil.copy(SCRIPT, self.clone)
+        shutil.copytree(SCRIPT.parent / "skills", self.clone / "skills")
         self.settings.parent.mkdir()
 
     def swimlanes(self, *arguments, fails=False, script=None):
@@ -418,7 +419,7 @@ class InstallTests(HookTestCase):
                             "-c", "commit.gpgsign=false", *arguments], check=True, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
         git("init")
-        git("add", "swimlanes.py")
+        git("add", ".")
         git("commit", "-m", "Start")
         worktree = self.folder / "worktree"
         git("worktree", "add", str(worktree))

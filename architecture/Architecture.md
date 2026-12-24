@@ -24,6 +24,7 @@
 | `starter/swimlanes.html` | The starting page with no data. Also the template for upgrades |
 | `samples/` | Invented swimlanes and `build_preview.py`, which puts them in a copy of the page |
 | `skills/track-swimlanes/` | The skill that teaches agents to use the tracker |
+| `skills/global-rule.md` | The short rule for agents' global instructions. It points to the skill |
 | `SETUP.md` | Setup instructions written for an agent on a new machine |
 | `tests/` | Tests, run on macOS, Linux and Windows by GitHub Actions |
 
@@ -113,6 +114,20 @@ text, and `doctor` reports them. [ADR 0011](adrs/0011-how-the-hooks-work.md) say
 To add an agent, write a class like `ClaudeCode` and add it to `HOOK_AGENTS`. The class says where the
 settings are, which app a session runs in, where it started, what the person typed and when a reply
 happened. `install`, `uninstall`, `doctor` and the recording are shared.
+
+## The skill and the rule
+
+`install` also gives each agent the skill and the rule. `guide_changes()` works out every file to write and
+raises `Problem` if something is in the way, and `change_guide()` writes them. `doctor` calls the first one
+only: if there is anything to change, something is out of date.
+
+In the repo, both files have `{{swimlanes}}` where the command goes. `install` puts in the real paths.
+`loaded_files()` follows links and imports, so an agent never loads the rule twice.
+[ADR 0015](adrs/0015-installing-the-skill-and-rule.md) has the reasons.
+
+To add an agent, add it to `GUIDED_AGENTS`, `agent_folder()`, `skill_path()` and `instructions_path()`.
+
+`tests/test_skill.py` runs every command in the skill and the rule in a real shell, so a new example has to work.
 
 ## Adding to swimlanes.py
 
