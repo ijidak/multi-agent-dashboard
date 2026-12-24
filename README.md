@@ -3,8 +3,8 @@
 One history of everything you and your coding agents are working on, across Claude Code and Codex, in
 the terminal and in their desktop apps. It looks and works like a web email client.
 
-> **Status: partly built.** The command that stores the history works. The dashboard page, the automatic
-> recording and the setup guide are not built yet, so there is nothing to install yet.
+> **Status: being built.** The [roadmap](roadmap/roadmap.html) shows what is finished. Setup instructions
+> come last, so there is nothing to install yet.
 
 ## The idea
 
@@ -21,14 +21,39 @@ of work a **swimlane**: a tree that starts with your goal and grows with every t
 
 It is designed for macOS, Linux and Windows, with Python 3.9 or later and nothing else to install.
 
+## See the dashboard
+
+Build a preview from invented sample data and open it:
+
+```
+python3 samples/build_preview.py --open
+```
+
+On Windows, use `py -3` in place of `python3`. The page is written to `build/preview.html`, and
+`--help` shows more, such as making up a large history.
+
+- **Folders:** Active holds unfinished swimlanes and Archived holds finished ones.
+- **Expand:** click `>` to see what came next. Shift-click it to open everything beneath.
+- **Read:** click a row. The pane below shows every field. Drag the bar above it to resize it.
+- **Copy Details:** copies one node as Markdown.
+- **Copy Done Prompt:** copies a prompt to paste into your agent, which marks the swimlane done.
+- **Keyboard:** up and down move, right and left expand and collapse (with Shift, everything beneath),
+  Enter opens, Escape closes.
+- **Colors:** blue is you, orange is Claude, green is Codex, purple is any other agent, and yellow means
+  waiting on you.
+
+`starter/swimlanes.html` is the same page with no data. Never commit a copy with real data in it.
+
 ## What's here
 
 | Path | What it is |
 |---|---|
 | [`swimlanes.py`](swimlanes.py) | The command that records and reads the history |
-| [`tests/`](tests/) | Its tests |
 | [`docs/specification.md`](docs/specification.md) | The original specification, in the owner's words |
 | [`docs/data-format.md`](docs/data-format.md) | The exact data format |
+| [`starter/swimlanes.html`](starter/swimlanes.html) | The dashboard, with no data |
+| [`samples/`](samples/) | Invented swimlanes, and a script that builds a preview from them |
+| [`tests/`](tests/) | Tests |
 | [`architecture/Architecture.md`](architecture/Architecture.md) | How the parts fit together |
 | [`architecture/adrs/`](architecture/adrs/) | Design decisions and the reasons for them |
 | [`roadmap/roadmap.html`](roadmap/roadmap.html) | The build plan. Download it and open it in a browser |
@@ -132,6 +157,18 @@ prompt and paste it into its own agent session. The prompts expect a clone at
 
 The page is generated from `roadmap/roadmap.json` by a separate private tool, so changes to the JSON
 don't update it automatically.
+
+## Testing the dashboard
+
+```
+python3 -m unittest tests/test_dashboard_page.py
+node --test tests/dashboard_model.test.mjs
+node --test tests/dashboard_browser.test.mjs
+```
+
+The first needs only Python. The other two need Node 22 or later, and the last one uses the page in a
+headless Chrome with a temporary profile. Set `CHROME` if Chrome is in an unusual place. GitHub Actions
+runs all three on macOS, Linux and Windows. Node is only for testing; the tracker doesn't use it.
 
 ## Setting it up on another machine
 

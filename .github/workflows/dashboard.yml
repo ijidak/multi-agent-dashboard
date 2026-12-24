@@ -1,0 +1,33 @@
+name: Dashboard
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]  # Ubuntu 26.04 has no Python 3.9
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.9"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Check the file and the preview script
+        run: python -m unittest tests/test_dashboard_page.py -v
+      - name: Check the data handling and copied text
+        run: node --test tests/dashboard_model.test.mjs
+      - name: Use the page in Chrome
+        run: node --test tests/dashboard_browser.test.mjs
+        env:
+          PYTHON: python
