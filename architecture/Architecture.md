@@ -45,13 +45,20 @@ scripts:
 
 | Script | What it does |
 |---|---|
-| `swimlane-model` | Reads the data, works out each tree and whose turn it is, writes the copied text and reads Markdown. It never touches the page, so tests run it in Node |
+| `swimlane-model` | Reads the data, works out each tree and whose turn it is, matches searches and filters, writes the copied text and reads Markdown. It never touches the page, so tests run it in Node |
 | `swimlane-app` | Draws the folders, list and reading pane, and handles the mouse and keyboard |
 
 One `state` object holds the folder, expanded nodes, current row and open node. `shownLanes()` decides
-which swimlanes appear and in what order. Only expanded nodes have rows. A line of data that can't be
-read is counted in a notice and doesn't stop the others. [ADR 0007](adrs/0007-dashboard-layout-and-colors.md)
-covers the layout, colors and safety rules.
+which swimlanes appear and in what order. Only expanded nodes have rows, and a long list draws its first
+500 and adds more as you scroll.
+
+A search or filter goes through `refresh()`: `Model.findMatches` finds the matching nodes in the open folder,
+`Model.waysTo` works out what to expand, and the list is drawn again. What was expanded before is kept in
+`state.before` and put back afterwards. To add a filter, add a line to `FILTERS` and its rule to
+`filterTest`. [ADR 0010](adrs/0010-search-and-filters.md) has the matching rules.
+
+A line of data that can't be read is counted in a notice and doesn't stop the others.
+[ADR 0007](adrs/0007-dashboard-layout-and-colors.md) covers the layout, colors and safety rules.
 
 ## What happens in a write
 

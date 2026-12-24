@@ -35,14 +35,41 @@ On Windows, use `py -3` in place of `python3`. The page is written to `build/pre
 - **Folders:** Active holds unfinished swimlanes and Archived holds finished ones.
 - **Expand:** click `>` to see what came next. Shift-click it to open everything beneath.
 - **Read:** click a row. The pane below shows every field. Drag the bar above it to resize it.
+- **Find:** search, filter or sort from the bar at the top. See [Finding something](#finding-something).
 - **Copy Details:** copies one node as Markdown.
 - **Copy Done Prompt:** copies a prompt to paste into your agent, which marks the swimlane done.
 - **Keyboard:** up and down move, right and left expand and collapse (with Shift, everything beneath),
-  Enter opens, Escape closes.
-- **Colors:** blue is you, orange is Claude, green is Codex, purple is any other agent, and yellow means
-  waiting on you.
+  Enter opens, Escape closes, `/` goes to the search box.
+- **Colors:** blue is you, orange is Claude, green is Codex, purple is any other agent, yellow means
+  waiting on you, and pink marks what a search found.
 
 `starter/swimlanes.html` is the same page with no data. Never commit a copy with real data in it.
+
+### Finding something
+
+Type in the search box. The list keeps every swimlane with a match, opens the way to each matching node
+and marks it. Clearing the search puts the list back as it was.
+
+| Type this | To find |
+|---|---|
+| `goal:checkout page` | Nodes whose goal has both words, in any order |
+| `goal:"checkout page"` | Nodes whose goal has exactly that phrase |
+| `slow connection` | Nodes with both words anywhere: goal, prompt, work completed, folders, repositories, commits and PRs |
+| `21e05da` | The node with that commit |
+| `northwind/storefront codex` | Codex's nodes that mention that repository |
+| `pull/214` | Nodes with that PR |
+
+- `goal:` works only at the start, and everything after it is the goal text.
+- Capital letters and accents don't matter, and part of a word is enough.
+- Plain text doesn't search dates. Use the Date filter for those.
+
+**Filter** has every field on a node. Each filter you set appears as a chip that you can click to remove.
+A node has to pass all of the filters and the search. Filters about commits have to agree on one commit, so
+Branch `main` with Commit pushed `Not yet` finds an unpushed commit on `main`. The same goes for PRs.
+
+**Newest first** sorts by the date each swimlane started. Click it for oldest first.
+
+Search and filters apply to the open folder and stay on when you open the other one.
 
 ## What's here
 

@@ -115,3 +115,125 @@ test("no text is lost and nothing hangs on hostile or huge input", () => {
   }
   assert.match(flat(Model.parseBlocks("- a\n\n  b\n- c\nlazy\n\n```\nnever closed")), /a.*b.*c.*lazy.*never closed/s);
 });
+
+/* ---------- search, filters and sorting ---------- */
+
+const commit = more => ({ hash: "a1b2c3d4", repo: "acme/shop", branch: "main", pushedToOrigin: true, pr: null, ...more });
+const pr = more => ({ url: "https://git.example.com/acme/shop/pull/7", repo: "acme/shop", branch: "main", merged: false, dateCreated: "2026-03-04T12:00:00Z", ...more });
+/** The names of the nodes that match, across the swimlanes given. */
+const found = (lanes, query, filters = {}) =>
+  [...Model.findMatches([lanes].flat(), Model.readQuery(query), filters).values()].flatMap(nodes => [...nodes].map(item => item.name));
+
+test("oldest first is newest first backwards", () => {
+  const lanes = ["2026-01-02", "2026-01-01", "2026-01-03", "2026-01-01"].map((day, i) => lane([node("n" + i, null, { timestamp: day + "T00:00:00Z" })], { swimlaneName: "s" + i }));
+  assert.deepEqual(Model.oldestFirst(lanes).map(item => item.name), ["s1", "s3", "s0", "s2"]);
+  assert.deepEqual(Model.oldestFirst(lanes), Model.newestFirst(lanes).reverse());
+});
+
+test("a query is read as words, quoted phrases and an optional goal: at the start", () => {
+  assert.deepEqual(Model.readQuery("  Fix  the \"Login Page\" "), { field: "all", terms: ["fix", "the", "login page"] });
+  assert.deepEqual(Model.readQuery("goal:some goal text"), { field: "goal", terms: ["some", "goal", "text"] });
+  assert.deepEqual(Model.readQuery(" GOAL: Caf\u00e9"), { field: "goal", terms: ["cafe"] });
+  assert.deepEqual(Model.readQuery("goal:a goal:b"), { field: "goal", terms: ["a", "goal:b"] });
+  assert.deepEqual(Model.readQuery("the goal:x"), { field: "all", terms: ["the", "goal:x"] });
+  assert.deepEqual(Model.readQuery('"not closed'), { field: "all", terms: ["not closed"] });
+  for (const nothing of ["", "   ", "goal:", "goal:  ", '"', '""']) assert.deepEqual(Model.readQuery(nothing).terms, [], nothing);
+});
+
+test("goal: searches goals only", () => {
+  const one = lane([node("n1", null, { goal: "Fix the login page", promptOrInstructions: "checkout" }), node("n2", "n1", { goal: "Review", promptOrInstructions: "the login page" })]);
+  assert.deepEqual(found(one, "goal:login"), ["n1"]);
+  assert.deepEqual(found(one, "goal:PAGE fix"), ["n1"], "any order, any capitals");
+  assert.deepEqual(found(one, 'goal:"page fix"'), []);
+  assert.deepEqual(found(one, "goal:checkout"), []);
+  assert.deepEqual(found(one, "login"), ["n1", "n2"]);
+});
+
+test("plain text searches every field except dates", () => {
+  const root = "2026-05-06-07-08-09-plan-the-garden", name = "2026-05-06-08-00-00-buy-some-seeds";
+  const one = lane([node(root, null, { goal: "Plan", swimlaneName: root }), node(name, root, {
+    swimlaneName: root, goal: "Goalword", promptOrInstructions: "Promptword", timestamp: "2026-05-06T08:00:00Z", actor: "Codex", workCompleted: ["Workword"],
+    startDirectory: "~/startword", directoriesTouched: ["~/dirword"], repositoriesTouched: ["org/repoword"],
+    commits: [commit({ hash: "feedface", repo: "org/commitrepo", branch: "commitbranch", pr: "https://git.example.com/pull/88" })],
+    prs: [pr({ url: "https://git.example.com/pull/99", repo: "org/prrepo", branch: "prbranch", dateCreated: "2026-05-07T08:00:00Z" })],
+  })], { swimlaneName: root });
+  for (const word of ["goalword", "promptword", "codex", "workword", "startword", "dirword", "repoword", "feedface", "commitrepo", "commitbranch", "pull/88",
+    "pull/99", "prrepo", "prbranch", "some-seeds", "goalword codex dirword"]) assert.deepEqual(found(one, word), [name], word);
+  for (const date of ["2026", "2026-05-06", "2026-05-07", "08:00"]) assert.deepEqual(found(one, date), [], date);
+  assert.deepEqual(found(one, name), [name], "a whole name can be pasted");
+  assert.deepEqual(found(lane([node("n", null, { promptOrInstructions: "Due 2026-05-09" })]), "2026-05-09"), ["n"], "a date someone wrote is text");
+});
+
+test("a node that only names a matching parent or swimlane isn't a match itself", () => {
+  const root = "2026-05-06-07-08-09-plan-the-garden";
+  const one = lane([node(root, null, { goal: "Plan the garden", swimlaneName: root }), node("child", root, { goal: "Order", promptOrInstructions: "seeds", swimlaneName: root })], { swimlaneName: root });
+  assert.deepEqual(found(one, "garden"), [root]);
+  assert.deepEqual(found(one, "garden seeds"), ["child"], "but the names still count alongside its own words");
+  assert.deepEqual(found(lane([node("a", null), node("b", "2026-05-06-07-08-09-gone-parent")]), "gone-parent"), ["b"], "unless nothing else has that name");
+});
+
+test("accents make no difference, and other alphabets work", () => {
+  const one = lane([node("n", null, { goal: "Cr\u00e8me br\u00fbl\u00e9e \u6771\u4eac\u30ac\u30a4\u30c9" })]);
+  for (const query of ["creme brulee", "cre\u0300me", "\u6771\u4eac", "\u30ac\u30a4\u30c9"]) assert.deepEqual(found(one, query), ["n"], query);
+  assert.deepEqual(found(one, "\u30ab\u30a4\u30c9"), [], "a different Japanese letter");
+});
+
+test("the marked words are the ones in the original text", () => {
+  const marks = (value, ...terms) => Model.rangesOf(value, terms).map(([start, end]) => value.slice(start, end));
+  assert.deepEqual(marks("Fix the fix", "fix"), ["Fix", "fix"]);
+  assert.deepEqual(marks("abcd", "abc", "bcd"), ["abcd"]);
+  assert.deepEqual(marks("\ud83c\udf55 Cr\u00e8me \u0130stanbul", "creme", "istanbul"), ["Cr\u00e8me", "\u0130stanbul"]);
+  assert.deepEqual(marks("2026-05-06-07-08-09-step-05", "05"), ["05"], "not in the date at the start of a name");
+  assert.deepEqual(marks("a.b", "."), ["."]);
+});
+
+test("every structured field on a node has a filter", () => {
+  const yes = more => node("yes", null, { timestamp: "2026-05-06T12:00:00Z", ...more });
+  const no = lane([node("no", null, { actor: "Codex", timestamp: "2020-01-01T12:00:00Z", swimlaneName: "x" })], { swimlaneName: "x" });
+  for (const [filters, more] of [
+    [{ actor: "Claude" }], [{ timestamp: { from: "2026-05-01", to: "2026-05-09" } }], [{ goal: "tidy" }, { goal: "Tidy up" }],
+    [{ promptOrInstructions: "please" }, { promptOrInstructions: "Please do" }], [{ workCompleted: "done two" }, { workCompleted: ["Done one", "And two"] }],
+    [{ startDirectory: "~/a" }, { startDirectory: "~/a" }], [{ directory: "~/b" }, { directoriesTouched: ["~/a", "~/b"] }],
+    [{ repository: "o/r" }, { repositoriesTouched: ["o/r"] }], [{ repository: "o/r" }, { commits: [commit({ repo: "o/r" })] }], [{ repository: "o/r" }, { prs: [pr({ repo: "o/r" })] }],
+    [{ branch: "b" }, { commits: [commit({ branch: "b" })] }], [{ branch: "b" }, { prs: [pr({ branch: "b" })] }],
+    [{ pr: "pull/7" }, { prs: [pr()] }], [{ pr: "pull/8" }, { commits: [commit({ pr: "https://git.example.com/pull/8" })] }],
+    [{ hash: "A1B2" }, { commits: [commit()] }], [{ pushed: "yes" }, { commits: [commit()] }], [{ pushed: "no" }, { commits: [commit({ pushedToOrigin: false })] }],
+    [{ merged: "yes" }, { prs: [pr({ merged: true })] }], [{ merged: "no" }, { prs: [pr()] }], [{ prCreated: { from: "2026-03-01" } }, { prs: [pr()] }],
+    [{ swimlaneName: "special" }, { swimlaneName: "special-lane" }], [{ name: "yes" }], [{ parent: "above" }, { parent: "above" }],
+  ]) assert.deepEqual(found([lane([yes(more)]), no], "", filters), ["yes"], JSON.stringify(filters));
+  assert.deepEqual(found(no, "", { pushed: "no" }), [], "nothing to push isn't unpushed");
+  assert.deepEqual(found(lane([yes({ commits: [commit({ pushedToOrigin: null })] })]), "", { pushed: "no" }), [], "unknown isn't no");
+});
+
+test("filters and search have to agree on one node, and commit filters on one commit", () => {
+  const one = lane([node("a", null, { goal: "Login", commits: [commit({ branch: "main" }), commit({ branch: "dev", pushedToOrigin: false })] }), node("b", "a", { goal: "Login", actor: "Codex" })]);
+  assert.deepEqual(found(one, "login", { actor: "Codex" }), ["b"]);
+  assert.deepEqual(found(one, "login", { actor: "Codex", branch: "dev" }), []);
+  assert.deepEqual(found(one, "", { branch: "dev", pushed: "no" }), ["a"]);
+  assert.deepEqual(found(one, "", { branch: "main", pushed: "no" }), []);
+  assert.deepEqual(Model.activeFilters({ actor: "", goal: "  ", timestamp: { from: "", to: "" } }), []);
+});
+
+test("a date range includes all of both days, on the person's clock", () => {
+  const at = (...parts) => lane([node("n", null, { timestamp: new Date(...parts).toISOString() })]);
+  const days = { timestamp: { from: "2026-05-06", to: "2026-05-07" } };
+  for (const [parts, inside] of [[[2026, 4, 5, 23, 59], 0], [[2026, 4, 6, 0, 0], 1], [[2026, 4, 7, 23, 59], 1], [[2026, 4, 8, 0, 0], 0]]) assert.equal(found(at(...parts), "", days).length, inside);
+  assert.equal(found(at(2030, 0, 1), "", { timestamp: { from: "2026-05-06" } }).length, 1);
+  assert.equal(found(lane([node("n", null, { timestamp: "unknown" })]), "", { timestamp: { from: "2026-05-06" } }).length, 0);
+  assert.equal(found(lane([node("n", null, { prs: [pr({ dateCreated: "2026-05-06" })] })]), "", { prCreated: { from: "2026-05-06", to: "2026-05-06" } }).length, 1);
+});
+
+test("pickers offer each recorded value once, in order", () => {
+  const choices = Model.filterChoices([lane([node("a", null, { repositoriesTouched: ["o/b"], commits: [commit({ repo: "o/a", branch: "v10" }), commit({ repo: "o/b", branch: "v9" })] }), node("b", "a", { actor: "" })])]);
+  assert.deepEqual(choices.repository.map(([value]) => value), ["o/a", "o/b"]);
+  assert.deepEqual(choices.branch.map(([value]) => value), ["v9", "v10"]);
+  assert.deepEqual(choices.actor, [["Claude", "Claude"]]);
+  assert.deepEqual(choices.directory, []);
+});
+
+test("the way to each match is expanded, and nothing else", () => {
+  const one = lane([node("root", null), node("a", "root"), node("a1", "a", { goal: "target" }), node("a2", "a1"), node("b", "root"), node("b1", "b")]);
+  const matches = Model.findMatches([one], Model.readQuery("target"));
+  assert.deepEqual(names(Model.rowsOf(one, Model.waysTo(matches))), ["0:root", "1:a", "2:a1", "1:b"]);
+  assert.equal(Model.waysTo(Model.findMatches([one], Model.readQuery("goal:root"))).size, 0);
+});

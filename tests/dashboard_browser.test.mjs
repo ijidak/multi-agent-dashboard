@@ -193,7 +193,8 @@ test("text can be read in light and dark mode", { skip }, async () => {
     const pairs = [["on-waiting", "waiting"]];
     for (const ink of ["ink", "ink-2"]) for (const back of ["surface", "canvas", "nested", "hover", "selected", "code"]) pairs.push([ink, back]);
     for (const back of ["surface", "canvas", "nested", "hover"]) pairs.push(["ink-3", back]);
-    for (const actor of ["person", "claude", "codex", "other"]) pairs.push([actor, "surface"], [actor, "hover"], [actor, "selected"], ["on-actor", actor]);
+    for (const actor of ["person", "claude", "codex", "other"]) pairs.push([actor, "surface"], [actor, "hover"], [actor, "selected"], [actor, "match"], ["on-actor", actor]);
+    pairs.push(["ink", "match-word"], ["ink", "match"], ["ink-2", "match"], ["ink-3", "match"]);
     return { surface: read("surface"), low: pairs.map(([a, b]) => [a, b, +contrast(a, b).toFixed(2)]).filter(pair => pair[2] < 4.5) };
   });
   const day = await contrasts();
@@ -210,4 +211,163 @@ test("500 swimlanes of 40 nodes open quickly and render only what is expanded", 
   assert.ok(ready < (process.env.CI ? 6000 : 2000), `ready after ${Math.round(ready)} ms`);
   await page.click(".twist", 0);
   assert.equal((await goals(page)).length, 401);
+});
+
+/* ---------- search, filters and sorting ---------- */
+
+/** Replace what is in the search box, and wait until the list has caught up. */
+async function search(page, words) {
+  await page.run(() => { const box = document.getElementById("query"); box.focus(); box.select(); });
+  if (words) await page.type(words);
+  else await page.press("Escape");
+  await page.press("Enter");
+}
+const setFilter = (page, id, value, end = "") => page.run((id, value, end) => {
+  const input = document.querySelector(`[data-filter="${id}"]` + (end && `[data-end="${end}"]`));
+  input.value = value;
+  if (input.value !== value) throw new Error(`${id} doesn't offer ${value}`);
+  input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  return new Promise(done => setTimeout(done, 200));
+}, id, value, end);
+const foundGoals = page => page.run(() => [...document.querySelectorAll(".row.found .goal")].map(goal => goal.textContent));
+const listText = page => page.run(() => document.getElementById("list").innerText);
+const chips = page => page.run(() => [...document.querySelectorAll(".chip")].map(chip => chip.textContent));
+
+test("the sort button turns the list around", { skip }, async () => {
+  const page = await browser.newPage(sample);
+  const newest = await goals(page);
+  await page.click("#sort");
+  assert.deepEqual(await goals(page), [...newest].reverse());
+  assert.equal(await page.run(() => document.getElementById("order").textContent), "Oldest first");
+  await page.click("#sort");
+  assert.deepEqual(await goals(page), newest);
+});
+
+test("search expands the way to each match, marks it, and puts everything back", { skip }, async () => {
+  const page = await browser.newPage(sample);
+  await page.click(".twist", 0);
+  const before = await goals(page);
+  await page.run(() => document.activeElement.blur());
+  await page.type("/");
+  await page.type("goal:check slow connection");
+  await page.run(() => new Promise(done => setTimeout(done, 300)));
+  assert.deepEqual(await foundGoals(page), ["Check the page on a slow connection"], "without pressing Enter");
+  const shown = await goals(page);
+  assert.equal(shown[0], "Speed up the storefront checkout page");
+  assert.ok(!shown.includes("Approve the sync plan"));
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll("#list mark")].map(mark => mark.textContent)), ["Check", "slow", "connection"]);
+  assert.match(await page.run(() => document.getElementById("summary").textContent), /^1 of 8 swimlanes$/);
+  await page.press("ArrowDown");
+  assert.equal(await focused(page), "Speed up the storefront checkout page", "the down arrow moves into the list");
+  await page.click("#clear-query");
+  assert.deepEqual(await goals(page), before);
+  assert.equal(await page.run(() => document.querySelectorAll("mark:not(#match-key mark), .found").length), 0);
+  assert.deepEqual(page.problems, []);
+});
+
+test("plain text finds words in a prompt and marks them in the reading pane", { skip }, async () => {
+  const page = await browser.newPage(sample);
+  await search(page, "creep");
+  assert.deepEqual(await foundGoals(page), ["Load the cart summary after the page is drawn"]);
+  await page.click(".row.found .goal");
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll("#pane mark")].map(mark => mark.textContent)), ["creep"]);
+  await search(page, "");
+  assert.match(await pane(page), /^Load the cart summary/, "what you are reading stays open");
+  assert.equal(await page.run(() => document.querySelectorAll("#pane mark").length), 0);
+});
+
+test("search applies to the open folder and is kept when you change folders", { skip }, async () => {
+  const page = await browser.newPage(sample);
+  const active = await goals(page);
+  await search(page, "e");
+  assert.ok((await foundGoals(page)).length);
+  await page.click(".folder", 1);
+  assert.match(await page.run(() => document.getElementById("summary").textContent), /of 4 swimlanes$/);
+  await page.click(".folder", 0);
+  await search(page, "");
+  assert.deepEqual(await goals(page), active);
+});
+
+test("nothing found says so and offers a way back", { skip }, async () => {
+  const page = await browser.newPage(sample);
+  const before = await goals(page);
+  await page.click("#filter");
+  await setFilter(page, "actor", "Codex");
+  await page.press("Escape");
+  await search(page, "zebra");
+  assert.match(await listText(page), /No matches in Active[\s\S]*\u201czebra\u201d with 1 filter[\s\S]*Clear the search and filters/);
+  await page.click(".empty button");
+  assert.deepEqual(await goals(page), before);
+  assert.deepEqual(await chips(page), []);
+  assert.equal(await page.run(() => document.querySelector('[data-filter="actor"]').value), "");
+});
+
+test("filters show as chips, work together with search, and can be removed one at a time", { skip }, async () => {
+  const page = await browser.newPage(sample);
+  const before = await goals(page);
+  assert.equal(await page.run(() => document.getElementById("filters").hidden), true);
+  await page.click("#filter");
+  assert.equal(await page.run(() => document.activeElement.dataset.filter), "actor");
+  await setFilter(page, "actor", "Claude");
+  await setFilter(page, "repository", "northwind/storefront");
+  await setFilter(page, "merged", "no");
+  await setFilter(page, "timestamp", "2026-12-20", "from");
+  assert.deepEqual((await chips(page)).slice(0, 1).concat((await chips(page)).slice(2)), ["Actor: Claude", "Repository: northwind/storefront", "PR merged: Not yet"]);
+  assert.match((await chips(page))[1], /^Date: from /);
+  assert.deepEqual(await foundGoals(page), ["Load the cart summary after the page is drawn"]);
+  await page.press("Escape");
+  assert.equal(await page.run(() => document.getElementById("filters").hidden), true);
+  await search(page, "zebra");
+  assert.deepEqual(await foundGoals(page), []);
+  await search(page, "cart");
+  assert.equal((await foundGoals(page)).length, 1);
+  await search(page, "");
+  for (let left = 4; left; left--) {
+    assert.equal((await chips(page)).length, left);
+    await page.click(".chip", 0);
+  }
+  assert.deepEqual(await goals(page), before);
+  assert.deepEqual(page.problems, []);
+});
+
+test("the tools fit at every width, with the filter panel open", { skip }, async () => {
+  const page = await browser.newPage(sample);
+  await page.click("#filter");
+  await setFilter(page, "directory", await page.run(() => document.querySelector('[data-filter="directory"]').options[1].value));
+  for (const width of [1600, 1280, 1000, 900, 700, 520, 360]) {
+    await page.resize(width, 700);
+    const outside = await page.run(() => [...document.querySelectorAll("#query, #filter, #sort, #filters, .chip, #filters input, #filters select")].filter(item => {
+      const box = item.getBoundingClientRect();
+      return box.width < 20 || box.left < 0 || box.right > innerWidth;
+    }).map(item => item.id || item.dataset.filter || item.className));
+    assert.deepEqual(outside, [], `at ${width} pixels`);
+    assert.ok(await page.run(() => document.getElementById("query").offsetWidth >= 110 && document.getElementById("filters").getBoundingClientRect().bottom <= innerHeight), `at ${width} pixels`);
+    assert.ok(await page.run(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scrolling at ${width} pixels`);
+  }
+});
+
+test("typing stays smooth with 500 swimlanes of 40 nodes", { skip }, async () => {
+  const page = await browser.newPage(large);
+  await page.run(() => {
+    window.tasks = [];
+    new PerformanceObserver(seen => tasks.push(...seen.getEntries().map(task => Math.round(task.duration)))).observe({ type: "longtask" });
+    document.getElementById("query").focus();
+  });
+  await page.type("point list 7", 150); // slower than the wait for a pause, so every letter searches
+  await page.run(() => new Promise(done => setTimeout(done, 600)));
+  const { tasks, summary, rows } = await page.run(() => ({ tasks, summary: document.getElementById("summary").textContent, rows: document.querySelectorAll(".row").length }));
+  console.log(`# the longest pauses while typing, in ms: ${tasks.sort((a, b) => b - a).slice(0, 5).join(", ") || "none over 50"}`);
+  assert.match(summary, /of 400 swimlanes/);
+  assert.ok(rows <= 500, `${rows} rows drawn`);
+  assert.ok(Math.max(0, ...tasks) < (process.env.CI ? 600 : 200), `the page paused for ${Math.max(...tasks)} ms`);
+
+  await search(page, "point");
+  await page.run(() => document.activeElement.blur());
+  await page.press("End");
+  assert.match(await focused(page), /step 40 of/, "every match can be reached");
+  await search(page, "list");
+  assert.ok((await goals(page)).length <= 500, "the next search starts from the top again");
+  await search(page, "");
+  assert.equal((await goals(page)).length, 400);
+  assert.deepEqual(page.problems, []);
 });
