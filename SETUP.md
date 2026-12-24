@@ -590,8 +590,9 @@ If that doesn't help, `hook-problems.log` in `agent-swimlanes` lists what went w
   are started the way Claude Code and Codex start them, with sample input. The apps themselves aren't run.
 - The page, in Chrome.
 
-**By an agent that had never seen the project,** on 2026-12-24: it followed steps 1 to 6, updating, backing up, connecting Gemini and
-uninstalling, in a throwaway home folder on macOS. A stand-in played the person and the apps.
+**By an agent that hadn't worked on the project,** on 2026-12-24: it followed steps 1 to 6, updating, backing up, connecting Gemini and
+uninstalling, in a throwaway home folder on macOS. Another agent played the person and the apps. The guide was corrected
+as it went, and no agent has read the last corrections from the start.
 
 **Not tested at all:** the commands in [step 3](#3-get-git-and-python), WSL, the rule under Known limits, and the
 Gemini and OpenCode apps.
