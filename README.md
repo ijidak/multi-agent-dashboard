@@ -80,7 +80,7 @@ use `py -3` in place of `python3`.
 ```sh
 python3 swimlanes.py open                  # open it in your default browser
 python3 swimlanes.py export ~/Desktop      # save a copy to take to another computer
-git pull && python3 swimlanes.py upgrade-page   # get the newest design around the data you have
+python3 swimlanes.py upgrade-page          # after a git pull: put the newest design around your data
 ```
 
 **New data.** Agents write to the file while your tab is open. When you come back to the tab and the page is
