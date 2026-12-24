@@ -52,17 +52,25 @@ python3 samples/build_preview.py --open
 On Windows, use `py -3` in place of `python3`. The page is written to `build/preview.html`, and
 `--help` shows more, such as making up a large history.
 
+- **Appearance:** choose **Light** (the default), **Dark** or **System** at the top right. System follows
+  your device as it changes. In narrow windows the same buttons show a sun, moon and monitor.
 - **Folders:** Active holds unfinished swimlanes and Archived holds finished ones.
 - **Expand:** click `>` to see what came next. Shift-click it to open everything beneath.
 - **Read:** click a row. The pane below shows every field. Drag the bar above it to resize it.
 - **Stay current:** the page loads new data when you come back to its tab. See [Your own dashboard](#your-own-dashboard).
 - **Find:** search, filter or sort from the bar at the top. See [Finding something](#finding-something).
-- **Copy Details:** copies one node as Markdown.
-- **Copy Done Prompt:** copies a prompt to paste into your agent, which marks the swimlane done.
+- **Copy Details:** the two overlapping squares copy one node as Markdown.
+- **Copy Done Prompt:** the circled check copies a prompt to paste into your agent, which marks the
+  swimlane done. Both copy buttons have full labels in the reading pane.
 - **Keyboard:** up and down move, right and left expand and collapse (with Shift, everything beneath),
   Enter opens, Escape closes, `/` goes to the search box.
 - **Colors:** blue is you, orange is Claude, green is Codex, purple is any other agent, yellow means
-  waiting on you, and pink marks what a search found.
+  waiting on you, and pink marks search and filter matches. Indigo highlights the selected folder and row.
+
+The browser remembers your appearance choice for this page whenever it allows local storage. If it
+blocks storage, you can still switch modes until the page reloads. An exported copy at a new location
+starts in Light. To get these controls on an existing dashboard, run `python3 swimlanes.py upgrade-page`
+and refresh the tab.
 
 `starter/swimlanes.html` is the same page with no data. Never commit a copy with real data in it.
 

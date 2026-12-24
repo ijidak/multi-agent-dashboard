@@ -3,6 +3,8 @@
 Date: 2026-12-24
 Status: Accepted
 
+[ADR 0017](0017-dashboard-themes.md) updates the layout, interface colors and choice of theme.
+
 ## Context
 The dashboard has to feel familiar to anyone who has used web email, stay uncluttered with hundreds of
 swimlanes, and be colorful with every color meaning something. It is one file with no outside parts.

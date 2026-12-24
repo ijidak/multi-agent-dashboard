@@ -252,6 +252,18 @@ test("it says when the data was loaded, at every width", { skip }, async () => {
   }
 });
 
+test("the theme can be changed even when reading and saving preferences are blocked", { skip }, async () => {
+  const page = await open({ width: 360, dark: true });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: 'Object.defineProperty(window, "localStorage", { get() { throw new DOMException("refused", "SecurityError"); } });' });
+  await clickRefresh(page);
+  const scheme = () => page.run(() => getComputedStyle(document.documentElement).colorScheme);
+  assert.equal(await scheme(), "light");
+  await page.click('#themes [value="dark"]');
+  assert.equal(await scheme(), "dark");
+  assert.equal((await goals(page)).length, 8);
+  assert.deepEqual(page.problems, []);
+});
+
 test("your place is kept even where the browser refuses storage", { skip }, async () => {
   const page = await open();
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: 'Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("refused", "SecurityError"); } });' });
@@ -284,12 +296,16 @@ test("an exported copy opens with nothing beside it and shares nothing with the 
   prompt("s1", "Only in this history");
   const page = await open(), away = join(folder, "another computer");
   const fresh = await place(page);
+  await page.click('#themes [value="dark"]');
+  await clickRefresh(page);
+  assert.equal(await page.run(() => getComputedStyle(document.documentElement).colorScheme), "dark");
   await page.click(".twist", 0);
   mkdirSync(away, { recursive: true });
   swimlanes("export", join(folder, "sent.html"));
   copyFileSync(join(folder, "sent.html"), join(away, "from a friend.html"));
   assert.deepEqual(readdirSync(away), ["from a friend.html"]);
   const copy = await open({}, join(away, "from a friend.html"));
+  assert.equal(await copy.run(() => getComputedStyle(document.documentElement).colorScheme), "light");
   assert.deepEqual(await place(copy), fresh);
   await copy.click(".row .goal", 0);
   assert.equal(await heading(copy), "Only in this history");

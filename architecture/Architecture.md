@@ -39,11 +39,12 @@ provisional goal.
 
 ## The dashboard page
 
-`starter/swimlanes.html` holds, in this order, the styles, the empty layout, the two data tags and two
-scripts:
+`starter/swimlanes.html` holds the entire dashboard. The theme script runs before the styles and layout.
+The model and app scripts run after the two data tags.
 
 | Script | What it does |
 |---|---|
+| `swimlane-theme` | Applies Light, Dark or the current system appearance before the history loads. Wires up the appearance buttons once the page is ready |
 | `swimlane-model` | Reads the data, works out each tree and whose turn it is, matches searches and filters, writes the copied text and reads Markdown. It never touches the page, so tests run it in Node |
 | `swimlane-app` | Draws the folders, list and reading pane, and handles the mouse and keyboard |
 
@@ -62,7 +63,10 @@ opens. Anything new in `state` that a person would miss after a reload belongs i
 the rules.
 
 A line of data that can't be read is counted in a notice and doesn't stop the others.
-[ADR 0007](adrs/0007-dashboard-layout-and-colors.md) covers the layout, colors and safety rules.
+[ADR 0007](adrs/0007-dashboard-layout-and-colors.md) covers the original layout, colors and safety rules.
+[ADR 0017](adrs/0017-dashboard-themes.md) describes the current layout and how the browser remembers
+appearance separately from the tab's place and the history. When changing colors, update both sets of
+CSS variables and the contrast pairs in `tests/dashboard_browser.test.mjs`.
 
 ## What happens in a write
 

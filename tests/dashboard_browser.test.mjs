@@ -183,22 +183,55 @@ test("Copy Details stays on screen 40 levels deep, at every width", { skip }, as
   }
 });
 
+const theme = page => page.run(() => ({
+  selected: [...document.querySelectorAll('#themes [aria-pressed="true"]')].map(button => button.value),
+  scheme: getComputedStyle(document.documentElement).colorScheme,
+}));
+
+test("the theme defaults to light, follows the system on request and survives reopening this file", { skip }, async () => {
+  const url = build("theme.html");
+  const page = await browser.newPage(url, { dark: true });
+  assert.deepEqual(await theme(page), { selected: ["light"], scheme: "light" });
+  await page.click(".twist");
+  await page.click(".row .goal", 1);
+  const reading = await pane(page), before = await goals(page);
+  await page.click('#themes [value="system"]');
+  assert.deepEqual(await theme(page), { selected: ["system"], scheme: "dark" });
+  await page.setDark(false);
+  await page.run(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  assert.deepEqual(await theme(page), { selected: ["system"], scheme: "light" });
+  await page.press("Tab", true);
+  await page.press("Enter");
+  assert.deepEqual(await theme(page), { selected: ["dark"], scheme: "dark" });
+  assert.deepEqual(await goals(page), before);
+  assert.equal(await pane(page), reading);
+  const reopened = await browser.newPage(url);
+  assert.deepEqual(await theme(reopened), { selected: ["dark"], scheme: "dark" });
+  await reopened.click('#themes [value="light"]');
+  assert.deepEqual(await theme(reopened), { selected: ["light"], scheme: "light" });
+  assert.deepEqual([...page.problems, ...reopened.problems], []);
+});
+
 test("text can be read in light and dark mode", { skip }, async () => {
-  const page = await browser.newPage(sample);
+  const page = await browser.newPage(build("contrast.html"));
   const contrasts = () => page.run(() => {
     const style = getComputedStyle(document.documentElement), read = name => style.getPropertyValue("--" + name).trim();
     const light = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255).map(part => part <= .04045 ? part / 12.92 : ((part + .055) / 1.055) ** 2.4)
       .reduce((sum, part, i) => sum + part * [.2126, .7152, .0722][i], 0);
     const contrast = (a, b) => { const [low, high] = [light(read(a)), light(read(b))].sort((x, y) => x - y); return (high + .05) / (low + .05); };
     const pairs = [["on-waiting", "waiting"]];
-    for (const ink of ["ink", "ink-2"]) for (const back of ["surface", "canvas", "nested", "hover", "selected", "code"]) pairs.push([ink, back]);
-    for (const back of ["surface", "canvas", "nested", "hover"]) pairs.push(["ink-3", back]);
-    for (const actor of ["person", "claude", "codex", "other"]) pairs.push([actor, "surface"], [actor, "hover"], [actor, "selected"], [actor, "match"], ["on-actor", actor]);
-    pairs.push(["ink", "match-word"], ["ink", "match"], ["ink-2", "match"], ["ink-3", "match"]);
-    return { surface: read("surface"), low: pairs.map(([a, b]) => [a, b, +contrast(a, b).toFixed(2)]).filter(pair => pair[2] < 4.5) };
+    for (const ink of ["ink", "ink-2", "ink-3", "accent"]) {
+      for (const back of ["surface", "canvas", "nested", "hover", "selected", "code", "match"]) pairs.push([ink, back]);
+    }
+    for (const actor of ["person", "claude", "codex", "other"]) {
+      pairs.push([actor, "surface"], [actor, "nested"], [actor, actor + "-bg"]);
+    }
+    pairs.push(["ink", "match-word"], ["on-primary", "primary"]);
+    const low = pairs.map(([a, b]) => [a, b, contrast(a, b)]).filter(([, , ratio]) => !Number.isFinite(ratio) || ratio < 4.5);
+    return { surface: read("surface"), low };
   });
   const day = await contrasts();
-  await page.setDark(true);
+  await page.click('#themes [value="dark"]');
   const night = await contrasts();
   assert.notEqual(day.surface, night.surface);
   assert.deepEqual([day.low, night.low], [[], []]);
@@ -296,6 +329,10 @@ test("nothing found says so and offers a way back", { skip }, async () => {
   await page.press("Escape");
   await search(page, "zebra");
   assert.match(await listText(page), /No matches in Active[\s\S]*\u201czebra\u201d with 1 filter[\s\S]*Clear the search and filters/);
+  assert.ok(await page.run(() => {
+    const button = document.querySelector(".empty button");
+    return button.clientWidth >= button.scrollWidth;
+  }), "the full label fits the button");
   await page.click(".empty button");
   assert.deepEqual(await goals(page), before);
   assert.deepEqual(await chips(page), []);
@@ -336,7 +373,7 @@ test("the tools fit at every width, with the filter panel open", { skip }, async
   await setFilter(page, "directory", await page.run(() => document.querySelector('[data-filter="directory"]').options[1].value));
   for (const width of [1600, 1280, 1000, 900, 700, 520, 360]) {
     await page.resize(width, 700);
-    const outside = await page.run(() => [...document.querySelectorAll("#query, #filter, #sort, #filters, .chip, #filters input, #filters select")].filter(item => {
+    const outside = await page.run(() => [...document.querySelectorAll("#themes button, #query, #filter, #sort, #filters, .chip, #filters input, #filters select")].filter(item => {
       const box = item.getBoundingClientRect();
       return box.width < 20 || box.left < 0 || box.right > innerWidth;
     }).map(item => item.id || item.dataset.filter || item.className));
