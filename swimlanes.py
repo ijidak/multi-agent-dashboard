@@ -1,0 +1,1074 @@
+#!/usr/bin/env python3
+"""Keep one history of everything a person and their coding agents are working on.
+
+Agents run this command. They never open or edit swimlanes.html themselves. The rules it follows
+are in docs/data-format.md, and the reasons are in architecture/adrs/.
+
+How this file is laid out:
+
+    Settings        folders, lock timing, credential patterns
+    Text            cleaning, goals, names, JSON
+    Files           the write lock, safe replacement, the pending folder
+    Store           the page in memory: swimlanes, nodes, session notes
+    Changes         what each kind of write does to the store (@change)
+    Commands        what the user types (@command)
+
+To add a command, write one function under "Commands" with @command above it. To add a kind of
+write, add one function under "Changes" with @change. Nothing else needs to be registered.
+"""
+
+import argparse
+import contextlib
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+from datetime import datetime, timezone
+from pathlib import Path
+
+# ---------------------------------------------------------------------------------------------
+# Settings
+# ---------------------------------------------------------------------------------------------
+
+SCHEMA_VERSION = 1
+WINDOWS = os.name == "nt"
+
+# See architecture/adrs/0003-operating-system-file-lock.md
+LOCK_ATTEMPTS = 3
+LOCK_ATTEMPT_SECONDS = 10
+QUICK_LOCK_SECONDS = 2
+LOCK_POLL_SECONDS = 0.05
+REPLACE_SECONDS = 5  # Windows only: how long to retry while another program has the file open
+
+DONE_LINE = "Mark this swimlane done: "
+STARTER_PAGE = Path(__file__).resolve().parent / "starter" / "swimlanes.html"
+
+# Text that is clearly a credential. Group 1, where there is one, is kept.
+CREDENTIALS = [re.compile(pattern, re.ASCII) for pattern in (
+    r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)",
+    r"\bsk-(?=[\w-]*\d)[\w-]{20,}",                                  # Anthropic, OpenAI
+    r"\b(?:[rs]k_(?:live|test)|whsec)_\w{16,}",                      # Stripe
+    r"\b(?:gh[pousr]_\w{30,}|github_pat_\w{30,}|glpat-[\w-]{20,})",  # GitHub, GitLab
+    r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b",                                # AWS
+    r"\b(?:AIza[\w-]{35}|ya29\.[\w-]{20,}|GOCSPX-[\w-]{20,})",       # Google
+    r"\b(?:xox[a-z]|xapp)-[\w-]{10,}",                               # Slack
+    r"\b(?:npm_\w{30,}|pypi-[\w-]{40,}|hf_\w{30,}|tskey-[\w-]{16,})",
+    r"\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]+",                       # JSON web tokens
+    r"(?i)(\bbearer\s+)[\w.~+/=-]{20,}",
+    r"(\b[a-zA-Z][\w+.-]{1,20}://[^\s/:@]*:)[^\s/@]+(?=@)",          # password in a URL
+    r"(?i)((?:(?:api|access|secret|private|auth)[_-]?key|secret|token|password)[\"']?\s*[:=]\s*[\"']?)"
+    r"(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+/=-]{16,}(?![\w+/=.(\[-])",  # API_KEY=long-value-1
+)]
+
+
+class Problem(Exception):
+    """Something the agent or person should be told about, in plain words."""
+
+
+class LockBusy(Problem):
+    """Another process held the write lock for the whole wait."""
+
+
+def home():
+    """The data folder. SWIMLANES_HOME overrides the default."""
+    chosen = os.environ.get("SWIMLANES_HOME")
+    return Path(absolute(chosen)) if chosen else Path.home() / "agent-swimlanes"
+
+
+def page_path():
+    return home() / "swimlanes.html"
+
+
+def notes_path():
+    return home() / "session-notes.json"
+
+
+def absolute(folder):
+    return os.path.abspath(os.path.expanduser(folder))
+
+
+# ---------------------------------------------------------------------------------------------
+# Text
+# ---------------------------------------------------------------------------------------------
+
+# These point at existing things, so they are used exactly as given.
+IDENTIFIERS = ("type", "at", "session", "swimlaneName", "parent")
+
+
+def clean(value):
+    """Redact credentials and drop characters UTF-8 can't hold, in every string inside value."""
+    if isinstance(value, str):
+        value = value.encode("utf-8", "replace").decode("utf-8")
+        for pattern in CREDENTIALS:
+            value = pattern.sub(lambda m: (m.group(1) if m.re.groups else "") + "[redacted]", value)
+        return value
+    if isinstance(value, list):
+        return [clean(item) for item in value]
+    if isinstance(value, dict):
+        return {key: item if key in IDENTIFIERS else clean(item) for key, item in value.items()}
+    return value
+
+
+def encode(value):
+    """One line of JSON that can't close the script tag it is stored in."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec="milliseconds")
+
+
+def when(timestamp):
+    return datetime.fromisoformat(timestamp)
+
+
+def one_line(text, limit=None):
+    text = " ".join(text.split())
+    return text[:limit - 1].rstrip() + "…" if limit and len(text) > limit else text
+
+
+def provisional_goal(text):
+    """The first 12 words. The length limit is for languages that don't put spaces between words."""
+    return one_line(" ".join(text.split()[:12]), 120) or "Untitled"
+
+
+def build_name(timestamp, goal):
+    """yyyy-mm-dd-hh-mm-ss-the-goal-in-kebab-case, with the goal cut at a word near 80 characters."""
+    plain = goal.replace("'", "").replace("\u2019", "")
+    plain = unicodedata.normalize("NFKD", plain).encode("ascii", "ignore").decode().lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
+    if len(slug) > 80:
+        slug = slug[:81].rpartition("-")[0] or slug[:80]
+    return when(timestamp).strftime("%Y-%m-%d-%H-%M-%S-") + (slug or "untitled")
+
+
+# ---------------------------------------------------------------------------------------------
+# Files
+# ---------------------------------------------------------------------------------------------
+
+if WINDOWS:
+    import msvcrt
+
+    # Windows won't let anyone read a locked byte, so lock one far past the holder's details.
+    LOCK_OFFSET = 1 << 30
+
+    def try_lock(fd):
+        os.lseek(fd, LOCK_OFFSET, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError:
+            return False
+
+    def unlock(fd):
+        os.lseek(fd, LOCK_OFFSET, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def try_lock(fd):
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            return False
+
+    def unlock(fd):
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+def lock_holder(path):
+    """Describe the process holding the lock, from the details it left in the lock file."""
+    try:
+        holder = json.loads(path.read_text(encoding="utf-8"))
+        who = [holder["agent"], holder["session"] and "session " + holder["session"],
+               "process {}".format(holder["pid"]), "since " + holder["since"]]
+        return "`{}` ({})".format(holder["command"], ", ".join(part for part in who if part))
+    except (OSError, ValueError, KeyError, TypeError):
+        return "a program that left no details"
+
+
+@contextlib.contextmanager
+def write_lock(command, agent=None, session=None, quick=False):
+    """Hold the write lock. The operating system frees it if this process dies."""
+    path = home() / "swimlanes.lock"
+    if not path.parent.is_dir():
+        raise Problem("There is no swimlane file yet. Create it with: swimlanes.py init")
+    attempts, seconds = (1, QUICK_LOCK_SECONDS) if quick else (LOCK_ATTEMPTS, LOCK_ATTEMPT_SECONDS)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
+    try:
+        for attempt in range(1, attempts + 1):
+            deadline = time.monotonic() + seconds
+            locked = try_lock(fd)
+            while not locked and time.monotonic() < deadline:
+                time.sleep(LOCK_POLL_SECONDS * random.uniform(0.5, 1.5))
+                locked = try_lock(fd)
+            if locked:
+                break
+            if attempt < attempts:
+                print("Waiting for the write lock, held by {}. Attempt {} of {} failed.".format(
+                    lock_holder(path), attempt, attempts), file=sys.stderr)
+        else:
+            raise LockBusy(
+                "NOT SAVED: the swimlane file is locked by {}. Tried {} time(s) over {:g} seconds. "
+                "Report this problem to the person you are working with, including who holds the "
+                "lock.".format(lock_holder(path), attempts, attempts * seconds))
+        try:
+            os.ftruncate(fd, 0)
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.write(fd, json.dumps({"command": command, "agent": agent, "session": session,
+                                     "pid": os.getpid(), "since": time.strftime("%H:%M:%S")}).encode())
+            yield
+        finally:
+            os.ftruncate(fd, 0)
+            unlock(fd)
+    finally:
+        os.close(fd)
+
+
+def patiently(action):
+    """Windows refuses to open or replace a file while some other programs use it, so retry there."""
+    deadline = time.monotonic() + REPLACE_SECONDS
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if not WINDOWS or time.monotonic() > deadline:
+                raise
+            time.sleep(LOCK_POLL_SECONDS)
+
+
+def replace_file(path, text):
+    """Write text beside path, then swap it in, so a reader or a crash never sees half a file."""
+    path = Path(os.path.realpath(path))
+    temporary = path.with_name("{}.{}.tmp".format(path.name, os.getpid()))
+    try:
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+        with os.fdopen(fd, "wb") as file:
+            file.write(text.encode("utf-8"))
+            file.flush()
+            os.fsync(file.fileno())
+        patiently(lambda: os.replace(temporary, path))
+    except BaseException:
+        with contextlib.suppress(OSError):
+            temporary.unlink()
+        raise
+
+
+def read_page():
+    try:
+        return patiently(page_path().read_bytes).decode("utf-8")
+    except FileNotFoundError:
+        raise Problem("There is no swimlane file at {}. Create it with: swimlanes.py init"
+                      .format(page_path())) from None
+    except UnicodeDecodeError:
+        raise Problem("{} is damaged: it isn't valid UTF-8. Nothing was changed. Tell the person."
+                      .format(page_path())) from None
+
+
+def save_pending(fields):
+    """Leave a change for the next writer to apply. File names sort in the order things happened."""
+    folder = home() / "pending"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    moment = when(fields["at"]).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S.%f")
+    replace_file(folder / "{}-{}-{:08x}.json".format(moment, os.getpid(), random.getrandbits(32)),
+                 encode(fields) + "\n")
+
+
+# ---------------------------------------------------------------------------------------------
+# Store
+# ---------------------------------------------------------------------------------------------
+
+# Used only when starter/swimlanes.html isn't there.
+BUILT_IN_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Swimlanes</title></head>
+<body>
+<h1>Swimlanes</h1>
+<ul id="lanes"></ul>
+<script type="application/json" id="swimlane-settings">
+</script>
+<script type="application/x-ndjson" id="swimlane-data">
+</script>
+<script>
+for (const line of document.getElementById("swimlane-data").textContent.split("\\n")) {
+  if (!line.trim()) continue;
+  const lane = JSON.parse(line), item = document.createElement("li");
+  item.textContent = lane.nodes[0].timestamp + " (" + lane.status + ") " + lane.nodes[0].goal;
+  document.getElementById("lanes").prepend(item);
+}
+</script>
+</body>
+</html>
+"""
+
+
+def tag_span(page, tag):
+    """Where the contents of a data tag start and end."""
+    found = list(re.finditer(r"<script\b[^>]*\bid=[\"']{}[\"'][^>]*>".format(tag), page))
+    end = page.find("</script>", found[0].end()) if len(found) == 1 else -1
+    if end < 0:
+        raise Problem("{} is damaged: it should hold exactly one {} tag. Nothing was changed. "
+                      "Tell the person.".format(page_path(), tag))
+    return found[0].end(), end
+
+
+def fill_page(page, settings, lines):
+    """Put settings and swimlane lines into a page, replacing whatever its data tags held."""
+    for tag, body in (("swimlane-settings", [encode(settings)]), ("swimlane-data", lines)):
+        start, end = tag_span(page, tag)
+        page = page[:start] + "\n" + "".join(line + "\n" for line in body) + page[end:]
+    return page
+
+
+# What reading a damaged swimlane can raise.
+DAMAGE = (ValueError, KeyError, IndexError, TypeError)
+
+
+class Lane:
+    """One swimlane. Its line is parsed only when needed, which keeps writes fast."""
+
+    def __init__(self, line=None, data=None):
+        self.line, self.parsed = line, data
+
+    @property
+    def data(self):
+        if self.parsed is None:
+            self.parsed = json.loads(self.line)
+        return self.parsed
+
+    @property
+    def nodes(self):
+        return self.data["nodes"]
+
+    @property
+    def name(self):
+        return self.data["swimlaneName"]
+
+    @property
+    def started(self):
+        return when(self.nodes[0]["timestamp"])
+
+    def may_contain(self, text):
+        return self.parsed is not None or encode(text) in self.line
+
+    def dump(self):
+        return self.line if self.parsed is None else encode(self.parsed)
+
+
+class Store:
+    """The page and its data in memory. Use open_store() to change it, and read_store() to look."""
+
+    def __init__(self, page):
+        self.page = page
+        start, end = tag_span(page, "swimlane-settings")
+        try:
+            self.settings = json.loads(page[start:end])
+            version, self.user = self.settings["schemaVersion"], self.settings["userName"]
+        except DAMAGE:
+            raise Problem("The settings in {} are damaged. Nothing was changed. Tell the person."
+                          .format(page_path())) from None
+        if version != SCHEMA_VERSION:
+            raise Problem("{} uses data format {}, but this swimlanes.py knows format {}. Update your "
+                          "clone.".format(page_path(), version, SCHEMA_VERSION))
+        start, end = tag_span(page, "swimlane-data")
+        self.lanes = [Lane(line.strip()) for line in page[start:end].split("\n") if line.strip()]
+        self.applied = []  # pending files to delete once their changes are saved
+        # Short-lived facts about each session's turn. See architecture/adrs/0008-session-notes.md
+        try:
+            self.notes = json.loads(notes_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.notes = {}
+        self.saved_notes = encode(self.notes)
+
+    def apply(self, fields):
+        if fields["type"] not in CHANGES:
+            raise Problem("Unknown kind of change: {}".format(fields["type"]))
+        return CHANGES[fields["type"]](self, fields)
+
+    def apply_pending(self, saving):
+        for file in sorted((home() / "pending").glob("*.json")):
+            try:
+                self.apply(json.loads(file.read_text(encoding="utf-8")))
+                self.applied.append(file)
+            except FileNotFoundError:
+                pass  # another writer has just applied it
+            except (Problem,) + DAMAGE as error:
+                if saving:  # set it aside, so that one bad change can't block every writer
+                    aside = file.with_suffix(".failed")
+                    patiently(lambda: file.replace(aside))
+                    print("Set aside a pending change that could not be applied: {} ({})".format(
+                        aside, error), file=sys.stderr)
+
+    def save(self):
+        """Call only while holding the write lock."""
+        real_path = Path(os.path.realpath(page_path()))
+        for leftover in real_path.parent.glob(real_path.name + ".*.tmp"):
+            with contextlib.suppress(OSError):  # from a writer that was killed
+                leftover.unlink()
+        page = fill_page(self.page, self.settings, [lane.dump() for lane in self.lanes])
+        replace_file(page_path(), page)
+        if encode(self.notes) != self.saved_notes:
+            recent = dict(list(self.notes.items())[-200:])  # forget sessions that never finished
+            replace_file(notes_path(), encode(recent) + "\n")
+        for file in self.applied:
+            with contextlib.suppress(OSError):  # applying it twice is harmless
+                file.unlink()
+
+    # Finding things
+
+    def readable_lanes(self):
+        """Every swimlane that can be parsed. A damaged line stays in the file as it is."""
+        for number, lane in enumerate(self.lanes, 1):
+            try:
+                lane.started, lane.name
+            except DAMAGE:
+                lane.parsed = None
+                print("Skipped a damaged swimlane: line {} of the data.".format(number), file=sys.stderr)
+            else:
+                yield lane
+
+    def lanes_where(self, text, matches):
+        """The swimlanes that contain text as a whole value and match."""
+        found = []
+        for lane in self.lanes:
+            try:
+                if lane.may_contain(text) and matches(lane):
+                    found.append(lane)
+            except DAMAGE:
+                lane.parsed = None
+        return found
+
+    def session_lanes(self, session):
+        return self.lanes_where(session, lambda lane: any(s["id"] == session for s in lane.data["sessions"]))
+
+    def current_lane(self, session, at=None):
+        """The newest swimlane that lists the session, as things stood at the given time."""
+        lanes = sorted(self.session_lanes(session), key=lambda lane: lane.started)
+        earlier = [lane for lane in lanes if at and lane.started <= when(at)]
+        return (earlier or lanes or [None])[-1]
+
+    def require_lane(self, session, at=None):
+        lane = self.current_lane(session, at)
+        if lane is None:
+            raise Problem("No swimlane lists session {}. Record its prompt first with: "
+                          "swimlanes.py prompt".format(session))
+        return lane
+
+    def named_lane(self, name):
+        found = self.lanes_where(name, lambda lane: lane.name == name)
+        if found:
+            return found[0]
+        # A swimlane is renamed once, when its real goal is set. Its start time stays the same.
+        similar = [lane.name for lane in self.readable_lanes()
+                   if len(name) >= 19 and lane.name[:19] == name[:19]]
+        raise Problem("No swimlane is named {}. {}".format(
+            name, "Did you mean: " + ", ".join(similar) if similar else "See: swimlanes.py list --all"))
+
+    def is_reply(self, node):
+        return node["actor"] == self.user
+
+    def current_prompt(self, lane, at):
+        """The newest prompt in a swimlane, as things stood at the given time."""
+        prompts = [node for node in lane.nodes if not self.is_reply(node)]
+        earlier = [node for node in prompts if when(node["timestamp"]) <= when(at)]
+        return (earlier or prompts)[-1]
+
+    def only_marks_done(self, fields):
+        """Whether the session's turn is only a "mark this swimlane done" prompt, which isn't recorded."""
+        since = self.notes.get(fields["session"], {}).get("skipTurnFrom")
+        return bool(since) and when(since) <= when(fields["at"])
+
+    # Changing things
+
+    def unique(self, name, taken):
+        candidate, number = name, 2
+        while self.lanes_where(candidate, lambda lane: taken(lane, candidate)):
+            candidate, number = "{}-{}".format(name, number), number + 1
+        return candidate
+
+    def name_node(self, node):
+        node["name"] = self.unique(
+            build_name(node["timestamp"], node["goal"]),
+            lambda lane, name: any(n is not node and n["name"] == name for n in lane.nodes))
+
+    def name_lane(self, lane):
+        root = lane.nodes[0]
+        lane.data["swimlaneName"] = self.unique(
+            build_name(root["timestamp"], root["goal"]),
+            lambda other, name: other is not lane and other.name == name)
+        for node in lane.nodes:
+            node["swimlaneName"] = lane.name
+
+    def new_node(self, fields, actor, start_directory):
+        node = {"swimlaneName": None, "name": None, "goal": provisional_goal(fields["text"]),
+                "promptOrInstructions": fields["text"], "timestamp": fields["at"], "parent": None,
+                "actor": actor, "workCompleted": [], "startDirectory": start_directory,
+                "directoriesTouched": [], "repositoriesTouched": [], "commits": [], "prs": []}
+        self.name_node(node)
+        return node
+
+    def new_lane(self, sessions, nodes):
+        lane = Lane(data={"schemaVersion": SCHEMA_VERSION, "swimlaneName": None, "status": "active",
+                          "doneAt": None, "sessions": sessions, "nodes": nodes})
+        nodes[0]["parent"] = None
+        self.name_lane(lane)
+        self.lanes.append(lane)
+        return lane
+
+    def add_node(self, lane, node):
+        """Add a node after the newest one. If its write was held up, put it where it belongs in time."""
+        nodes, place = lane.nodes, len(lane.nodes)
+        while place > 1 and when(nodes[place - 1]["timestamp"]) > when(node["timestamp"]):
+            place -= 1
+        node["swimlaneName"], node["parent"] = lane.name, nodes[place - 1]["name"]
+        if place < len(nodes) and nodes[place]["parent"] == node["parent"]:
+            nodes[place]["parent"] = node["name"]
+        nodes.insert(place, node)
+
+    def has_provisional_goal(self, node):
+        return node["goal"] == provisional_goal(node["promptOrInstructions"])
+
+    def set_goal(self, lane, node, goal):
+        """Set a goal. The names built from it change only while the old goal is provisional."""
+        rename = self.has_provisional_goal(node)
+        node["goal"] = goal
+        if not rename:
+            return
+        old = node["name"]
+        self.name_node(node)
+        for child in lane.nodes:
+            if child["parent"] == old:
+                child["parent"] = node["name"]
+        if node is lane.nodes[0]:
+            self.name_lane(lane)
+
+
+def read_store():
+    """The current data, including pending changes, without taking the lock. Never save the result."""
+    store = Store(read_page())
+    store.apply_pending(saving=False)
+    return store
+
+
+@contextlib.contextmanager
+def open_store(command, agent=None, session=None, quick=False):
+    """Lock, read, let the caller change the store, then save. An error leaves the file untouched."""
+    with write_lock(command, agent, session, quick):
+        store = Store(read_page())
+        store.apply_pending(saving=True)
+        yield store
+        store.save()
+
+
+# ---------------------------------------------------------------------------------------------
+# Changes
+# ---------------------------------------------------------------------------------------------
+
+CHANGES = {}
+ONLY_MARKS_DONE = "Not recorded: this turn only marks a swimlane done."
+
+
+def change(kind):
+    """Register a kind of write: function(store, fields) -> a short message.
+
+    Check everything before changing anything. If the change can wait in the pending folder, make
+    applying it twice harmless, because a writer can be killed before it deletes the pending file.
+    """
+    def register(function):
+        CHANGES[kind] = function
+        return function
+    return register
+
+
+def submit(kind, quick=False, **fields):
+    """Make one change safely and return a short message. Hooks pass quick=True."""
+    fields = clean(dict(fields, type=kind, at=now()))
+    try:
+        with open_store(kind, fields.get("agent"), fields.get("session"), quick) as store:
+            return store.apply(fields)
+    except LockBusy:
+        if not quick:
+            raise
+        save_pending(fields)
+        return "The swimlane file is busy, so this waits in pending/ for the next writer."
+
+
+@change("prompt")
+def apply_prompt(store, fields):
+    session, text = fields["session"], fields["text"]
+    if text.lstrip().startswith(DONE_LINE):
+        store.notes.pop(session, None)
+        store.notes[session] = {"skipTurnFrom": fields["at"]}
+        return ONLY_MARKS_DONE
+    if fields["agent"] == store.user:
+        raise Problem("The agent and the person are both called {}, so their turns can't be told apart. "
+                      "Rename the person with: swimlanes.py init --name NAME".format(store.user))
+    for lane in store.session_lanes(session):
+        if any(n["timestamp"] == fields["at"] and n["promptOrInstructions"] == text for n in lane.nodes):
+            return "Already recorded in swimlane {}".format(lane.name)
+    store.notes.pop(session, None)
+    node = store.new_node(fields, fields["agent"], fields["startDirectory"])
+    entry = {"agent": fields["agent"], "surface": fields["surface"], "id": session}
+    lane = store.current_lane(session, fields["at"])
+    if lane is None or lane.data["status"] == "done":
+        return "Started swimlane {}".format(store.new_lane([entry], [node]).name)
+    # The same session can move to another surface, such as from the terminal to the desktop app.
+    if entry["surface"] and entry not in lane.data["sessions"]:
+        lane.data["sessions"].append(entry)
+    store.add_node(lane, node)
+    return "Recorded in swimlane {}".format(lane.name)
+
+
+@change("handoff")
+def apply_handoff(store, fields):
+    if store.only_marks_done(fields):
+        return ONLY_MARKS_DONE
+    lane = store.require_lane(fields["session"], fields["at"])
+    earlier = [node for node in lane.nodes if when(node["timestamp"]) <= when(fields["at"])]
+    node = (earlier or lane.nodes)[-1]
+    if store.is_reply(node):
+        if store.has_provisional_goal(node):
+            store.set_goal(lane, node, provisional_goal(fields["text"]))
+        node["promptOrInstructions"] = fields["text"]
+    else:
+        node = store.new_node(fields, store.user, node["startDirectory"])
+        store.add_node(lane, node)
+    goal = store.notes.pop(fields["session"], {}).get("replyGoal")
+    if goal:
+        store.set_goal(lane, node, goal)
+    return "Recorded the reply in swimlane {}".format(lane.name)
+
+
+@change("update")
+def apply_update(store, fields):
+    if store.only_marks_done(fields):
+        return ONLY_MARKS_DONE
+    lane = store.require_lane(fields["session"], fields["at"])
+    node = store.current_prompt(lane, fields["at"])
+    if "parent" in fields:
+        earlier = lane.nodes[:lane.nodes.index(node)]
+        chosen = [n for number, n in enumerate(earlier, 1) if fields["parent"] in (n["name"], str(number))]
+        if not chosen:
+            raise Problem("{} is not an earlier node in swimlane {}. See: swimlanes.py show --session {}"
+                          .format(fields["parent"], lane.name, fields["session"]))
+        node["parent"] = chosen[0]["name"]
+    for field in ("workCompleted", "directoriesTouched", "repositoriesTouched"):
+        node[field] += [item for item in dict.fromkeys(fields.get(field, [])) if item not in node[field]]
+    for field, key in (("commits", "hash"), ("prs", "url")):
+        for new in fields.get(field, []):
+            old = next((item for item in node[field] if item[key] == new[key]), None)
+            if old is None:
+                node[field].append(new)
+            else:
+                old.update({name: value for name, value in new.items() if value is not None})
+    if "replyGoal" in fields:
+        store.notes.pop(fields["session"], None)
+        store.notes[fields["session"]] = {"replyGoal": fields["replyGoal"]}
+    if "goal" in fields:
+        store.set_goal(lane, node, fields["goal"])
+    return "Updated {} in swimlane {}".format(node["name"], lane.name)
+
+
+@change("new-lane")
+def apply_new_lane(store, fields):
+    if store.only_marks_done(fields):
+        return ONLY_MARKS_DONE
+    lane = store.require_lane(fields["session"], fields["at"])
+    node = store.current_prompt(lane, fields["at"])
+    if node is lane.nodes[0]:
+        return "Nothing to move: this prompt already starts swimlane {}".format(lane.name)
+    names, moved, kept = {node["name"]}, [], []
+    for candidate in lane.nodes:  # a parent always comes before its children
+        if candidate["name"] in names or candidate["parent"] in names:
+            names.add(candidate["name"])
+            moved.append(candidate)
+        else:
+            kept.append(candidate)
+    lane.data["nodes"] = kept
+    sessions = [dict(s) for s in lane.data["sessions"] if s["id"] == fields["session"]]
+    return "Moved to new swimlane {}".format(store.new_lane(sessions, moved).name)
+
+
+@change("done")
+def apply_done(store, fields):
+    lane = store.named_lane(fields["swimlaneName"])
+    if lane.data["status"] == "done":
+        return "Already done: {}".format(lane.name)
+    lane.data.update(status="done", doneAt=fields["at"])
+    return "Marked done: {}".format(lane.name)
+
+
+@change("reopen")
+def apply_reopen(store, fields):
+    lane = store.named_lane(fields["swimlaneName"])
+    if lane.data["status"] == "active":
+        return "Already active: {}".format(lane.name)
+    lane.data.update(status="active", doneAt=None)
+    return "Reopened: {}".format(lane.name)
+
+
+@change("rename-user")
+def apply_rename_user(store, fields):
+    old, new = store.user, fields["name"]
+    actors = [node for lane in store.readable_lanes() for node in lane.nodes]
+    if new != old and any(node["actor"] == new for node in actors):
+        raise Problem("{} is already the name of an agent in this history.".format(new))
+    for node in actors:
+        if node["actor"] == old:
+            node["actor"] = new
+    store.settings["userName"] = store.user = new
+    return "Your turns are recorded as: {}".format(new)
+
+
+# ---------------------------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------------------------
+
+COMMANDS = {}
+
+
+def option(*names, **settings):
+    """An argument for a command, written as for argparse's add_argument."""
+    return names, settings
+
+
+def command(name, summary, *options, details="", examples=""):
+    """Register a command: function(args). Print the result; raise Problem for anything wrong."""
+    def register(function):
+        COMMANDS[name] = (function, summary, options, details, examples)
+        return function
+    return register
+
+
+SESSION = option("--session", required=True, metavar="ID", help="the agent's session id")
+TEXT = option("--text", metavar="TEXT", help="the text. Without it, the text is read from standard input")
+QUICK = option("--quick", action="store_true",
+               help="for hooks: wait about 2 seconds for the lock, then leave the change in pending/")
+JSON = option("--json", action="store_true", help="print JSON")
+LANE = option("swimlane", metavar="SWIMLANE", help="the swimlane's full name")
+
+
+def read_stdin():
+    if sys.stdin is None or sys.stdin.isatty():
+        raise Problem("Nothing was given. Pipe the text to this command, or see --help.")
+    return sys.stdin.buffer.read().decode("utf-8-sig", "replace").replace("\r\n", "\n")
+
+
+def text_argument(args):
+    text = (read_stdin() if args.text in (None, "-") else args.text).strip("\r\n")
+    if not text.strip():
+        raise Problem("The text is empty, so nothing was recorded.")
+    return text
+
+
+# init, path
+
+def default_user_name():
+    try:
+        result = subprocess.run(["git", "config", "user.name"], stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=10)
+        return (result.stdout.decode("utf-8", "replace").split() or ["User"])[0]
+    except (OSError, subprocess.SubprocessError):
+        return "User"
+
+
+@command("init", "create the data folder and the page",
+         option("--name", help="the person's name. Default: the first name in git's user.name, or User"),
+         details="Safe to run again: the history is kept. Running it again with --name renames the person.",
+         examples="""swimlanes.py init
+swimlanes.py init --name Sam""")
+def run_init(args):
+    name, path = one_line(args.name or ""), page_path()
+    if not home().exists():
+        home().mkdir(mode=0o700, parents=True)
+    with write_lock("init"):
+        created = not path.exists()
+        if created:
+            name = name or default_user_name()
+        if name.lower() in ("claude", "codex"):
+            raise Problem("{} is also an agent's name. Choose another with --name, such as your full "
+                          "name.".format(name))
+        if created:
+            page = STARTER_PAGE.read_text(encoding="utf-8") if STARTER_PAGE.exists() else BUILT_IN_PAGE
+            replace_file(path, fill_page(page, {"schemaVersion": SCHEMA_VERSION, "userName": name}, []))
+    print("{}: {}".format("Created" if created else "Already set up", path))
+    if name:
+        print(submit("rename-user", name=name))
+
+
+@command("path", "print where the page is",
+         examples="swimlanes.py path")
+def run_path(args):
+    print(page_path())
+
+
+# prompt, handoff
+
+@command("prompt", "record a prompt from the person",
+         option("--agent", required=True, help="the agent it was sent to: Claude, Codex, Gemini..."),
+         SESSION,
+         option("--surface", help='where the session runs, such as "Claude Code CLI" or "Codex Desktop"'),
+         option("--start-dir", metavar="DIR", help="where the session started. Default: this folder"),
+         TEXT, QUICK,
+         details="The first prompt in a session starts a swimlane. So does the first one after its\n"
+                 "swimlane is marked done.",
+         examples="""echo "Fix the login bug" | swimlanes.py prompt --agent Claude --session 4f1c --surface "Claude Code CLI"
+swimlanes.py prompt --agent Codex --session 9a2b --start-dir ~/shop --text "Add a price filter"
+swimlanes.py prompt --agent Gemini --session 77d0 < prompt.txt""")
+def run_prompt(args):
+    print(submit("prompt", args.quick, agent=args.agent, session=args.session, surface=args.surface,
+                 startDirectory=absolute(args.start_dir or os.getcwd()), text=text_argument(args)))
+
+
+@command("handoff", "record the agent's final reply",
+         SESSION, TEXT, QUICK,
+         details="A second reply to the same prompt replaces the first one.",
+         examples="""swimlanes.py handoff --session 4f1c < reply.txt
+swimlanes.py handoff --session 4f1c --text "Fixed. Please try logging in again.\"""")
+def run_handoff(args):
+    print(submit("handoff", args.quick, session=args.session, text=text_argument(args)))
+
+
+# update, new-lane
+
+COMMIT_FIELDS = ("hash", "repo", "branch", "pushedToOrigin", "pr")
+PR_FIELDS = ("url", "repo", "branch", "merged", "dateCreated")
+
+
+def complete_record(value, fields):
+    """A commit or PR with every field, from an object or from just its hash or URL."""
+    value = {fields[0]: value} if isinstance(value, str) else value
+    if not isinstance(value, dict) or not value.get(fields[0]):
+        raise Problem("This needs at least its {}: {}".format(fields[0], json.dumps(value)))
+    unknown = sorted(set(value) - set(fields))
+    if unknown:
+        raise Problem("Unknown field {}. Use: {}".format(", ".join(unknown), ", ".join(fields)))
+    for field, item in value.items():
+        kind = bool if field in ("pushedToOrigin", "merged") else str
+        if item is not None and not isinstance(item, kind):
+            raise Problem("{} should be {}".format(field, "true or false" if kind is bool else "text"))
+    return {field: value.get(field) for field in fields}
+
+
+def update_fields(given):
+    """Check the fields of an update and put them in their stored form."""
+    fields = {}
+    for name, value in given.items():
+        if name in ("goal", "replyGoal", "parent"):
+            if not isinstance(value, str) or not value.strip():
+                raise Problem("{} should be text".format(name))
+            fields[name] = one_line(value)
+            continue
+        value = value if isinstance(value, list) else [value]
+        if name == "commits":
+            fields[name] = [complete_record(item, COMMIT_FIELDS) for item in value]
+        elif name == "prs":
+            fields[name] = [complete_record(item, PR_FIELDS) for item in value]
+        elif name in ("workCompleted", "directoriesTouched", "repositoriesTouched"):
+            if not all(isinstance(item, str) for item in value):
+                raise Problem("{} should be a list of text".format(name))
+            value = [item.strip() for item in value if item.strip()]
+            fields[name] = [absolute(item) for item in value] if name == "directoriesTouched" else value
+        else:
+            raise Problem("Unknown field {}. Use: goal, workCompleted, directoriesTouched, "
+                          "repositoriesTouched, commits, prs, replyGoal, parent".format(name))
+    return fields
+
+
+@command("update", "fill in the current prompt: its goal, work completed, commits and PRs",
+         SESSION,
+         option("--goal", help="what this prompt is trying to accomplish"),
+         option("--work", action="append", metavar="TEXT",
+                help="one thing that is completed and confirmed. Repeat for more"),
+         option("--dir", action="append", help="a folder in which something changed. Repeat for more"),
+         option("--repo", action="append",
+                help="a repository in which something changed, as organization/repo. Repeat for more"),
+         option("--commit", action="append", metavar="HASH", help="a commit that was made. Repeat for more"),
+         option("--pr", action="append", metavar="URL", help="a pull request that was made. Repeat for more"),
+         option("--reply-goal", metavar="GOAL",
+                help="what the person should do next: the goal for the reply that will follow"),
+         option("--parent", metavar="NODE",
+                help="attach this prompt to an earlier node: its name, or its number in `show`"),
+         option("--stdin", action="store_true", help="also read fields from standard input, as a JSON object"),
+         details="""Run it once, just before the final reply. Running it again adds to the lists without
+repeating what is already there.
+
+With --stdin, quoting is never a problem. The fields are goal, workCompleted, directoriesTouched,
+repositoriesTouched, commits, prs, replyGoal and parent. Each commit and PR can be an object with
+the fields in docs/data-format.md, or just a hash or a URL.""",
+         examples="""swimlanes.py update --session 4f1c --goal "Fix the login bug" --work "Fixed the token check" --repo acme/shop --commit 1a2b3c4
+swimlanes.py update --session 4f1c --reply-goal "Try logging in" --parent 3
+
+swimlanes.py update --session 4f1c --stdin <<'END'
+{"goal": "Fix the login bug", "workCompleted": ["Fixed the token check"],
+ "commits": [{"hash": "1a2b3c4", "repo": "acme/shop", "branch": "main", "pushedToOrigin": true}]}
+END
+
+swimlanes.py update --session 4f1c --stdin < update.json""")
+def run_update(args):
+    given = {}
+    if args.stdin:
+        try:
+            given = json.loads(read_stdin())
+        except ValueError as error:
+            raise Problem("Standard input isn't valid JSON: {}".format(error)) from None
+        if not isinstance(given, dict):
+            raise Problem('Standard input should be a JSON object, such as {"goal": "..."}')
+    for name, value in (("goal", args.goal), ("replyGoal", args.reply_goal), ("parent", args.parent)):
+        if value is not None:
+            given[name] = value
+    for name, values in (("workCompleted", args.work), ("directoriesTouched", args.dir),
+                         ("repositoriesTouched", args.repo), ("commits", args.commit), ("prs", args.pr)):
+        if values:
+            existing = given.get(name, [])
+            given[name] = (existing if isinstance(existing, list) else [existing]) + values
+    if not given:
+        raise Problem("Nothing to update. See: swimlanes.py update --help")
+    print(submit("update", session=args.session, **update_fields(given)))
+
+
+@command("new-lane", "move the current prompt into a new swimlane",
+         SESSION,
+         details="For when the person switches to an unrelated goal in the same thread. The session's later\n"
+                 "prompts go to the new swimlane too.",
+         examples="swimlanes.py new-lane --session 4f1c")
+def run_new_lane(args):
+    print(submit("new-lane", session=args.session))
+
+
+# done, reopen
+
+@command("done", "mark a swimlane done, which archives it", LANE,
+         examples="swimlanes.py done 2026-01-31-09-30-00-fix-the-login-bug")
+def run_done(args):
+    print(submit("done", swimlaneName=args.swimlane.strip()))
+
+
+@command("reopen", "make a finished swimlane active again", LANE,
+         examples="swimlanes.py reopen 2026-01-31-09-30-00-fix-the-login-bug")
+def run_reopen(args):
+    print(submit("reopen", swimlaneName=args.swimlane.strip()))
+
+
+# list, show
+
+@command("list", "list swimlanes, newest first",
+         option("--done", action="store_true", help="only the ones marked done"),
+         option("--all", action="store_true", help="active and done"),
+         option("--limit", type=int, default=20, metavar="N", help="how many to print. Default: 20. 0 means all"),
+         JSON,
+         details="Lists active swimlanes unless told otherwise.",
+         examples="""swimlanes.py list
+swimlanes.py list --all --limit 50
+swimlanes.py list --done --json""")
+def run_list(args):
+    lanes = [lane for lane in read_store().readable_lanes()
+             if args.all or (lane.data["status"] == "done") == args.done]
+    lanes.sort(key=lambda lane: lane.started, reverse=True)
+    shown = lanes[:args.limit] if args.limit > 0 else lanes
+    if args.json:
+        print(json.dumps([{
+            "swimlaneName": lane.name, "goal": lane.nodes[0]["goal"], "status": lane.data["status"],
+            "started": lane.nodes[0]["timestamp"], "lastActivity": lane.nodes[-1]["timestamp"],
+            "doneAt": lane.data["doneAt"], "waitingOn": lane.nodes[-1]["actor"],
+            "startDirectory": lane.nodes[0]["startDirectory"], "nodeCount": len(lane.nodes),
+        } for lane in shown], ensure_ascii=False, indent=2))
+        return
+    for lane in shown:
+        state = "done" if lane.data["status"] == "done" else "waiting on " + lane.nodes[-1]["actor"]
+        print("{}  [{}]  {}".format(lane.name, state, one_line(lane.nodes[0]["goal"], 100)))
+    if not lanes:
+        print("No swimlanes to list.")
+    elif len(shown) < len(lanes):
+        print("...and {} more. Use --limit 0 to see all.".format(len(lanes) - len(shown)))
+
+
+@command("show", "show one swimlane",
+         option("swimlane", metavar="SWIMLANE", nargs="?", help="the swimlane's full name"),
+         option("--session", metavar="ID", help="show this session's current swimlane instead"),
+         option("--text", action="store_true", help="include every prompt and reply in full"),
+         JSON,
+         examples="""swimlanes.py show 2026-01-31-09-30-00-fix-the-login-bug
+swimlanes.py show --session 4f1c --text""")
+def run_show(args):
+    if bool(args.swimlane) == bool(args.session):
+        raise Problem("Give either a swimlane name or --session.")
+    store = read_store()
+    lane = store.named_lane(args.swimlane.strip()) if args.swimlane else store.require_lane(args.session)
+    if args.json:
+        print(json.dumps(lane.data, ensure_ascii=False, indent=2))
+        return
+    print("{}  [{}]".format(lane.name, lane.data["status"]))
+    numbers = {}
+    for number, node in enumerate(lane.nodes, 1):
+        numbers[node["name"]] = number
+        parent = numbers.get(node["parent"], 0)
+        print("{}. {}  {}: {}{}".format(
+            number, node["timestamp"][:16].replace("T", " "), node["actor"], one_line(node["goal"], 100),
+            "" if parent == number - 1 else "  (under {})".format(parent)))
+        for item in node["workCompleted"]:
+            print("   - " + one_line(item))
+        for item in node["commits"]:
+            print("   commit " + " ".join(filter(None, (item["hash"][:12], item["repo"], item["branch"]))))
+        for item in node["prs"]:
+            print("   PR {}{}".format(item["url"], " (merged)" if item["merged"] else ""))
+        if args.text:
+            for line in node["promptOrInstructions"].split("\n"):
+                print("   | " + line)
+
+
+# ---------------------------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------------------------
+
+def build_parser():
+    layout = argparse.RawDescriptionHelpFormatter
+    parser = argparse.ArgumentParser(
+        prog="swimlanes.py", formatter_class=layout,
+        description="Keep one history of everything a person and their coding agents are working on.",
+        epilog="""examples, one turn from start to finish:
+  swimlanes.py init
+  echo "Fix the login bug" | swimlanes.py prompt --agent Claude --session 4f1c
+  swimlanes.py update --session 4f1c --goal "Fix the login bug" --work "Fixed the token check"
+  echo "Fixed. Please try it." | swimlanes.py handoff --session 4f1c
+  swimlanes.py list
+
+The data is in ~/agent-swimlanes, or in the folder that SWIMLANES_HOME names.
+For more examples: swimlanes.py COMMAND --help""")
+    commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
+    for name, (function, summary, options, details, examples) in COMMANDS.items():
+        sub = commands.add_parser(
+            name, help=summary, formatter_class=layout,
+            description=summary[0].upper() + summary[1:] + "." + ("\n\n" + details if details else ""),
+            epilog="examples:\n" + "\n".join("  " + line if line else "" for line in examples.split("\n")))
+        for names, settings in options:
+            sub.add_argument(*names, **settings)
+        sub.set_defaults(function=function)
+    return parser
+
+
+def main(arguments=None):
+    if sys.version_info < (3, 9):
+        print("swimlanes.py needs Python 3.9 or later.", file=sys.stderr)
+        return 1
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    args = build_parser().parse_args(arguments)
+    try:
+        args.function(args)
+        return 0
+    except Problem as problem:
+        print(problem, file=sys.stderr)
+    except OSError as error:
+        print("Could not read or write the swimlane data: {}. Tell the person.".format(error), file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
