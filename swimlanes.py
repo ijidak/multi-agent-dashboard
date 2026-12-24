@@ -22,6 +22,7 @@ write, add one function under "Changes" with @change. Nothing else needs to be r
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import random
@@ -1454,7 +1455,7 @@ def run_show(args):
 # ---------------------------------------------------------------------------------------------
 
 # An agent's hooks run this at the start and end of every turn. To support another agent, write a class
-# like ClaudeCode and add it to HOOK_AGENTS. See architecture/adrs/0011-how-the-hooks-work.md
+# like ClaudeCode and add it to HOOK_AGENTS. See architecture/adrs/0011-how-the-hooks-work.md and 0014
 
 HOOK_EVENTS = ("UserPromptSubmit", "Stop")
 HOOK_TIMEOUT_SECONDS = 10
@@ -1486,7 +1487,7 @@ class ClaudeCode:
     def settings_path(self):
         return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
 
-    def surface(self):
+    def surface(self, event):
         """The app the session runs in, or None if this is a script with no person present."""
         started_by = os.environ.get("CLAUDE_CODE_ENTRYPOINT", "")
         if started_by not in self.surfaces and not started_by.startswith("sdk"):
@@ -1562,8 +1563,239 @@ class ClaudeCode:
             sent = [node["timestamp"] for node in lane.nodes if node["promptOrInstructions"] == text] if lane else []
         return just_before(sent[-1]) if sent and sent[-1] else None
 
+    def handler(self, words):
+        """The settings entry for a hook. The words go straight to Python, so nothing needs quoting."""
+        return {"type": "command", "command": words[0], "args": words[1:], "timeout": HOOK_TIMEOUT_SECONDS}
 
-HOOK_AGENTS = {"claude": ClaudeCode()}
+    def words(self, handler):
+        """The reverse of handler()."""
+        return [handler["command"]] + handler["args"]
+
+    def start(self, handler):
+        """How the agent starts a hook, in the form subprocess takes."""
+        return self.words(handler)
+
+    def plan_extra(self, path, wanted):
+        """Changes to make besides the hooks, as [(path, new text)]."""
+        return []
+
+    def check_extra(self, path, settings):
+        """Yield (is it fine, what was found) about anything else the hooks need."""
+        if settings.get("disableAllHooks"):
+            yield False, "disableAllHooks is on in {}, so no hook runs".format(path)
+
+
+class Codex:
+    """What is particular to Codex. See https://learn.chatgpt.com/docs/hooks and ADR 0014."""
+
+    name = title = "Codex"
+    surfaces = {"codex-tui": "Codex CLI", "codex_cli_rs": "Codex CLI", "Codex Desktop": "Codex Desktop",
+                "codex_vscode": "Codex VS Code"}
+    # Where a thread comes from. The person types in the first two.
+    typed_threads = ("user", "tui_side_chat")
+    untyped_threads = ("subagent", "guardian_review", "memory_consolidation", "automation", "automated_review")
+    # What the desktop app or an editor puts in front of a prompt.
+    added_before = re.compile(r"\s*##? (?:Context from my IDE setup|Files mentioned by the user|Referenced chats with "
+                              r"Codex):\n.*\n## My request(?: for Codex)?:(?:\n|\Z)", re.S)
+    events = {"UserPromptSubmit": "user_prompt_submit", "Stop": "stop"}  # their names in config.toml
+
+    def settings_path(self):
+        return agent_folder("codex") / "hooks.json"
+
+    def surface(self, event):
+        """The app, "" if it isn't known, or None if no person typed this.
+
+        The first line of the session file says. Its format isn't guaranteed, so if it can't be read, the turn
+        is recorded without an app.
+        """
+        if event.get("transcript_path", "") is None:
+            return None  # a session that Codex doesn't save, such as `codex exec --ephemeral`
+        try:
+            with open(event["transcript_path"], "rb") as file:
+                session = json.loads(file.readline(TRANSCRIPT_TAIL_BYTES).decode("utf-8", "replace"))["payload"]
+            source, thread = session.get("source"), session.get("thread_source")
+            app = self.surfaces.get(session.get("originator"), "")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return ""
+        if isinstance(source, dict) or source in ("exec", "mcp") or thread in self.untyped_threads:
+            return None  # {"subagent": "review"}, for example, or another program is in charge
+        if thread is not None and thread not in self.typed_threads:
+            log_hook_problem("Skipped a Codex session with an unknown thread_source: {!r}".format(thread))
+            return None
+        return app
+
+    def start_directory(self, event):
+        return event.get("cwd")
+
+    def typed_text(self, event):
+        text = self.added_before.sub("", event.get("prompt") or "", count=1).strip()
+        return text or "[Attached: file]"  # a prompt with no text holds only pictures or files
+
+    def reply_time(self, event):
+        return None  # Codex runs a waiting prompt's hook when it reads the prompt, so the order is right
+
+    def handler(self, words):
+        """Codex takes one line for a shell: the person's own, or on Windows PowerShell or cmd."""
+        if WINDOWS:
+            program = Path(words[0]).stem if " " in words[0] else words[0]  # PowerShell can't start a quoted name
+            # The py launcher doesn't understand its -3 in quotes, so only what needs them gets them.
+            line = " ".join([program] + [word if re.fullmatch(r"[\w:\\/.-]+", word) else '"{}"'.format(word)
+                                         for word in words[1:]])
+        else:
+            line = " ".join(map(shlex.quote, words))
+        return {"type": "command", "command": line, "timeout": HOOK_TIMEOUT_SECONDS}
+
+    def words(self, handler):
+        if WINDOWS:
+            return [quoted or plain for quoted, plain in re.findall(r'"([^"]*)"|(\S+)', handler["command"])]
+        return shlex.split(handler["command"])
+
+    def start(self, handler):
+        return handler["command"]  # subprocess gives a string to a shell
+
+    # Codex runs an agent's commands in a sandbox that can't write to the data folder. The folder has to be
+    # in config.toml, which also says which hooks the person has approved.
+
+    def plan_extra(self, path, wanted):
+        config = path.with_name("config.toml")
+        text = read_instructions(config) or ""
+        new = with_writable_folder(text) if wanted else without_writable_folder(text)
+        return [(config, new)] if new != text else []
+
+    def approval(self, path, settings, event):
+        """None if the person has approved this hook, or what is wrong."""
+        groups = settings["hooks"][event]
+        group = next(number for number, item in enumerate(groups) if any(map(is_our_hook, item.get("hooks", []))))
+        handlers = groups[group]["hooks"]
+        number = next(number for number, item in enumerate(handlers) if is_our_hook(item))
+        # What Codex 0.179 and 0.180 hash. Another version could differ, and then this asks for a look at /hooks.
+        identity = {"event_name": self.events[event], "hooks": [dict({"async": False}, **handlers[number])]}
+        text = json.dumps(identity, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        expected = "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+        config = read_instructions(path.with_name("config.toml")) or ""
+        for header in TOML_HEADER.finditer(config):
+            keys = toml_strings(header[1]) if header[1].startswith("hooks.state.") else []
+            file, *place = keys[0].rsplit(":", 3) if keys else [""]
+            if place == [self.events[event], str(group), str(number)] and same_file(file, path):
+                body = config[slice(*toml_table(config, header[1]))]
+                if re.search(r"^\s*enabled\s*=\s*false", body, re.M):
+                    return "is turned off"
+                return None if expected in body else "has changed since you approved it"
+        return "isn't approved yet"
+
+    def check_extra(self, path, settings):
+        found = [(event, self.approval(path, settings, event)) for event in HOOK_EVENTS if our_hooks(settings, event)]
+        wrong = ["the {} hook {}".format(event, problem) for event, problem in found if problem]
+        if wrong:
+            yield False, ("Nothing is recorded until you approve the hooks: {}. In Codex, open /hooks and trust both. "
+                          "In the desktop app, open Settings > Hooks").format(" and ".join(wrong))
+        elif found:
+            yield True, "You have approved the hooks"
+        config = path.with_name("config.toml")
+        try:
+            text = read_instructions(config) or ""
+            features = toml_table(text, "features")
+            if features and re.search(r"^\s*hooks\s*=\s*false", text[slice(*features)], re.M):
+                yield False, "Hooks are turned off under [features] in {}".format(config)
+            fine = with_writable_folder(text) == text
+            yield fine, ("Commands in the sandbox can write to {}" if fine else
+                         "Commands in the sandbox can't write to {}. Run: swimlanes.py install").format(home())
+        except Problem as problem:
+            yield False, str(problem)
+
+
+HOOK_AGENTS = {"claude": ClaudeCode(), "codex": Codex()}
+
+
+# Codex's config.toml. Python 3.9 can't read TOML, and nothing in the standard library can write it, so these
+# find the few lines that matter and leave the rest exactly as it was.
+
+TOML_HEADER = re.compile(r"^[ \t]*\[([^\n]+?)\][ \t]*(?:#[^\n]*)?\r?$", re.M)
+TOML_STRING = r'"(?:\\.|[^"\\\n])*"|\'[^\'\n]*\''
+SANDBOX_TABLE = "sandbox_workspace_write"
+
+
+def toml_strings(text):
+    """The strings in a piece of TOML."""
+    found = []
+    for string in re.findall(TOML_STRING + r"|#[^\n]*", text):
+        if not string.startswith("#"):
+            with contextlib.suppress(ValueError):
+                found.append(json.loads(string) if string[0] == '"' else string[1:-1])
+    return found
+
+
+def toml_table(text, name):
+    """Where the lines under [name] start and end, or None."""
+    for header in TOML_HEADER.finditer(text):
+        if header[1].strip() == name:
+            after = TOML_HEADER.search(text, header.end())
+            return header.end(), after.start() if after else len(text)
+    return None
+
+
+def same_file(one, other):
+    return os.path.normcase(os.path.realpath(absolute(one))) == os.path.normcase(os.path.realpath(absolute(other)))
+
+
+def writable_list(text):
+    """Where the inside of writable_roots starts and ends, or None."""
+    table = toml_table(text, SANDBOX_TABLE)
+    found = table and re.compile(r"^[ \t]*writable_roots[ \t]*=[ \t]*\[((?:%s|#[^\n]*|[^\]\"'#])*)\]" % TOML_STRING,
+                                 re.M).search(text, *table)
+    return found.span(1) if found else None
+
+
+def with_writable_folder(text):
+    """config.toml with the data folder in Codex's writable folders. The same text if it is there already."""
+    folder = os.path.realpath(home())
+    first = TOML_HEADER.search(text)
+    top = text[:first.start()] if first else text
+    chosen = re.search(r"^[ \t]*default_permissions[ \t]*=[ \t]*(%s)" % TOML_STRING, top, re.M)
+    if chosen:  # Codex doesn't allow writable_roots beside this
+        if toml_strings(chosen[1]) == [":danger-full-access"] or any(same_file(item, folder) for item in
+                                                                    toml_strings(text) if os.path.isabs(item)):
+            return text
+        raise Problem("Codex's config.toml uses default_permissions, which `install` doesn't change. Add this line under "
+                      "[permissions.NAME.filesystem] for your profile, so Codex can save its work:\n{} = \"write\""
+                      .format(json.dumps(folder, ensure_ascii=False)))
+    inside, table = writable_list(text), toml_table(text, SANDBOX_TABLE)
+    entry = json.dumps(folder, ensure_ascii=False)
+    if inside:
+        old = text[slice(*inside)]
+        if any(same_file(item, folder) for item in toml_strings(old)):
+            return text
+        return text[:inside[0]] + entry + (", " if toml_strings(old) else "") + text[inside[0]:]
+    line = "\r\n" if "\r\n" in text else "\n"
+    if re.search(r"^[ \t]*%s\b" % SANDBOX_TABLE, top, re.M) or (
+            table and re.search(r"^[ \t]*writable_roots\b", text[slice(*table)], re.M)):
+        raise Problem("The sandbox settings in Codex's config.toml aren't in the expected form, so they weren't changed. "
+                      "Add this folder to writable_roots yourself: {}".format(entry))
+    if table:
+        return "{}{}writable_roots = [{}]{}".format(text[:table[0]], line, entry, text[table[0]:])
+    gap = "" if not text else line if text.endswith("\n") else line * 2
+    return "{}{}[{}]{}writable_roots = [{}]{}".format(text, gap, SANDBOX_TABLE, line, entry, line)
+
+
+def without_writable_folder(text):
+    """Undo with_writable_folder."""
+    inside = writable_list(text)
+    if not inside:
+        return text
+    old = text[slice(*inside)]
+    for found in re.finditer(r"(%s)[ \t]*,?[ \t]*" % TOML_STRING, old):
+        if any(same_file(item, home()) for item in toml_strings(found[1])):
+            new = old[:found.start()] + old[found.end():]
+            if new.strip():
+                return text[:inside[0]] + new + text[inside[1]:]
+            # Nothing else is in the list, so its line goes too, and then the table if that leaves it empty.
+            text = re.sub(r"\r?\n[^\n]*\Z", "", text[:inside[0]]) + text[inside[1] + 1:]
+            table = toml_table(text, SANDBOX_TABLE)
+            if not text[slice(*table)].strip():
+                before = re.sub(r"(?:\r?\n)?[^\n]*\Z", "", text[:table[0]], count=1)
+                text = before + text[table[1]:]
+            return text
+    return text
 
 
 def just_before(timestamp):
@@ -1625,14 +1857,14 @@ def record_hook_event(agent, event, python):
         return HOOK_WORKS
     if kind not in HOOK_EVENTS or event.get("agent_id") or not page_path().exists():
         return None  # only a sub-agent has an agent_id
-    surface, session = agent.surface(), event["session_id"]
+    surface, session = agent.surface(event), event["session_id"]
     if surface is None:
         return None
     if kind == "UserPromptSubmit":
         text = agent.typed_text(event)
         if not text:
             return None
-        submit("prompt", quick=True, agent=agent.name, session=session, surface=surface,
+        submit("prompt", quick=True, agent=agent.name, session=session, surface=surface or None,
                startDirectory=agent.start_directory(event), text=text)
         if text.startswith(DONE_LINE):
             return None
@@ -1668,9 +1900,9 @@ def main_clone():
 
 
 def run_quietly(command, stdin=b""):
-    """What a command prints, or None if it can't start, fails or hangs."""
+    """What a command prints, or None if it can't start, fails or hangs. A string goes to the shell."""
     try:
-        result = subprocess.run(command, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+        result = subprocess.run(command, shell=isinstance(command, str), input=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
     return result.stdout.decode("utf-8", "replace").strip() if result.returncode == 0 else None
@@ -1695,20 +1927,17 @@ def lasting_python():
 
 
 def hook_handler(key, python, clone):
-    """The settings entry for one hook. The arguments go straight to Python, so nothing needs quoting."""
-    return {"type": "command", "command": python[0],
-            "args": python[1:] + ["-I", "-c", HOOK_LAUNCHER, str(clone), key] + python,
-            "timeout": HOOK_TIMEOUT_SECONDS}
+    """The settings entry for one hook."""
+    return HOOK_AGENTS[key].handler(python + ["-I", "-c", HOOK_LAUNCHER, str(clone), key] + python)
 
 
 def is_our_hook(handler):
     return "swimlane_hook" in json.dumps(handler)
 
 
-def hook_runs(handler):
+def hook_runs(agent, handler):
     """Whether a hook starts and reaches this program."""
-    command = [handler["command"]] + handler["args"]
-    return run_quietly(command, b'{"hook_event_name": "SelfTest"}') == HOOK_WORKS
+    return run_quietly(agent.start(handler), b'{"hook_event_name": "SelfTest"}') == HOOK_WORKS
 
 
 def read_settings(path):
@@ -1993,8 +2222,23 @@ HOOKS_ONLY = option("--hooks-only", action="store_true", help="leave the skill a
 SETTINGS = option("--settings", metavar="FILE", help="a settings file to use instead of the agent's own")
 
 
-def settings_argument(args):
-    return Path(absolute(args.settings)) if args.settings else HOOK_AGENTS[args.agent or "claude"].settings_path()
+def settings_argument(args, agent):
+    return Path(absolute(args.settings)) if args.settings else HOOK_AGENTS[agent].settings_path()
+
+
+def hook_agents(args):
+    """The agents whose hooks to manage: the one that was named, or each one used on this machine."""
+    if args.agent or args.settings:
+        return [args.agent or "claude"]
+    return [agent for agent in HOOK_AGENTS if agent_folder(agent).is_dir()]
+
+
+def skipped_agents(args):
+    """Yield why each agent that isn't used on this machine is left out."""
+    for agent in GUIDED_AGENTS:
+        if not args.agent and not agent_folder(agent).is_dir():
+            yield "Skipped {}, because there is no {}. Once you use it, run install again".format(
+                GUIDED_AGENTS[agent], agent_folder(agent))
 
 
 @command("hook", "record a turn from an agent's hook",
@@ -2024,8 +2268,9 @@ def run_install(args):
     read_store()  # explains what to do if `init` hasn't been run
     agents = guided_agents(args)
     changes = guide_changes(main_clone(), add=agents) if agents else []  # finds any problem before changing anything
-    if args.agent in (None, *HOOK_AGENTS):
-        install_hooks(args)
+    install_hooks(args)
+    for message in skipped_agents(args):
+        print(message)
     if args.hooks_only:
         return
     change_guide(changes)
@@ -2035,34 +2280,47 @@ def run_install(args):
         own, *imported = loaded_files(agent).values()
         for path in filter(has_rule, imported):
             print("{} reads the rule in {}, because {} imports it".format(GUIDED_AGENTS[agent], path, own))
-    for agent in GUIDED_AGENTS:
-        if not args.agent and agent not in agents:
-            print("Skipped the skill and the rule for {}, because there is no {}. Once you use it, run install "
-                  "again.".format(GUIDED_AGENTS[agent], agent_folder(agent)))
 
 
 def install_hooks(args):
-    path, clone = settings_argument(args), main_clone()
-    settings = read_settings(path)
-    handler = hook_handler(args.agent or "claude", lasting_python(), clone)
-    if not hook_runs(handler):
-        raise Problem("The swimlanes.py in {} can't run hooks. Update that clone and try again. "
-                      "Nothing was changed.".format(clone))
-    wrong = [event for event in HOOK_EVENTS if our_hooks(settings, event) != [handler]]
-    if not wrong:
-        print("Already installed in {}".format(path))
-        return
-    settings = without_our_hooks(settings, wrong)
-    for event in wrong:
-        settings.setdefault("hooks", {}).setdefault(event, []).append({"hooks": [handler]})
-    backup = write_settings(path, settings)
-    print("Installed in {}".format(path))
-    if backup:
-        print("The settings from before are in {}".format(backup))
-    if os.environ.get("SWIMLANES_HOME"):
+    clone, python = main_clone(), lasting_python()
+    plans = []
+    for key in hook_agents(args):  # finds any problem before changing anything
+        agent, path = HOOK_AGENTS[key], settings_argument(args, key)
+        settings, handler = read_settings(path), hook_handler(key, python, clone)
+        if not hook_runs(agent, handler):
+            raise Problem("The swimlanes.py in {} can't run hooks. Update that clone and try again. "
+                          "Nothing was changed.".format(clone))
+        plans.append((agent, path, settings, handler))
+    for agent, path, settings, handler in plans:
+        wrong = [event for event in HOOK_EVENTS if our_hooks(settings, event) != [handler]]
+        if wrong:
+            settings = without_our_hooks(settings, wrong)
+            for event in wrong:
+                settings.setdefault("hooks", {}).setdefault(event, []).append({"hooks": [handler]})
+            backup = write_settings(path, settings)
+            print("Installed in {}".format(path))
+            if backup:
+                print("The settings from before are in {}".format(backup))
+        else:
+            print("Already installed in {}".format(path))
+        change_extra(agent, path, wanted=True)
+        problems = [message for fine, message in agent.check_extra(path, settings) if not fine]
+        print("\n".join(problems) or "Every prompt you send in {} is now recorded".format(agent.title))
+    if plans and os.environ.get("SWIMLANES_HOME"):
         print("SWIMLANES_HOME is set here. A session's hooks use it only if that session has it set too.")
-    print("Every prompt you send in {} is now recorded. To check the setup, run: swimlanes.py doctor".format(
-        HOOK_AGENTS[args.agent or "claude"].title))
+    if plans:
+        print("To check the setup, run: swimlanes.py doctor")
+
+
+def change_extra(agent, path, wanted):
+    """Make an agent's changes outside its hooks file. If one can't be made, check_extra says so."""
+    with contextlib.suppress(Problem):
+        for file, text in agent.plan_extra(path, wanted):
+            backup = replace_with_backup(file, text)
+            print("{} the data folder {} the writable folders in {}{}".format(
+                *(("Added", "to") if wanted else ("Removed", "from")), file,
+                "\nThe file from before is {}".format(backup) if backup else ""))
 
 
 @command("uninstall", "remove the hooks, the skill and the rule", AGENT, SETTINGS, HOOKS_ONLY,
@@ -2072,8 +2330,7 @@ swimlanes.py uninstall --hooks-only""")
 def run_uninstall(args):
     agents = [] if args.hooks_only else [args.agent] if args.agent else list(GUIDED_AGENTS)
     changes = guide_changes(main_clone(), remove=agents) if agents else []
-    if args.agent in (None, *HOOK_AGENTS):
-        uninstall_hooks(args)
+    uninstall_hooks(args)
     if args.hooks_only:
         return
     change_guide(changes)
@@ -2086,14 +2343,16 @@ def run_uninstall(args):
 
 
 def uninstall_hooks(args):
-    path = settings_argument(args)
-    settings = read_settings(path)
-    events = [event for event in settings.get("hooks", {}) if our_hooks(settings, event)]
-    if not events:
-        print("Not installed in {}".format(path))
-        return
-    backup = write_settings(path, without_our_hooks(settings, events))
-    print("Removed from {}\nThe settings from before are in {}".format(path, backup))
+    plans = [(HOOK_AGENTS[key], path, read_settings(path))
+             for key in hook_agents(args) for path in [settings_argument(args, key)]]
+    for agent, path, settings in plans:
+        events = [event for event in settings.get("hooks", {}) if our_hooks(settings, event)]
+        if events:
+            backup = write_settings(path, without_our_hooks(settings, events))
+            print("Removed from {}\nThe settings from before are in {}".format(path, backup))
+        else:
+            print("Not installed in {}".format(path))
+        change_extra(agent, path, wanted=False)
 
 
 def check_data():
@@ -2120,8 +2379,8 @@ def check_data():
                 len(recent), recent[-1], log)
 
 
-def check_hooks(path):
-    """Yield (is it fine, what was found) about the hooks in a settings file."""
+def check_hooks(agent, path):
+    """Yield (is it fine, what was found) about an agent's hooks."""
     try:
         settings = read_settings(path)
     except Problem as problem:
@@ -2135,22 +2394,22 @@ def check_hooks(path):
         different.update((json.dumps(handler), handler) for handler in found)
     for handler in different.values():
         try:
-            python, clone = handler["command"], Path(handler["args"][handler["args"].index(HOOK_LAUNCHER) + 1])
+            words = agent.words(handler)
+            python, clone = words[0], Path(words[words.index(HOOK_LAUNCHER) + 1])
         except DAMAGE:
             yield False, "The hook is from another version of swimlanes.py. Run: swimlanes.py install"
             continue
         began = time.monotonic()
-        if not os.path.exists(python):
+        if not shutil.which(python):
             yield False, "Python is no longer at {}. Run: swimlanes.py install".format(python)
         elif not (clone / "swimlanes.py").is_file():
             yield False, "The clone is no longer at {}. Run install from where it is now".format(clone)
-        elif not hook_runs(handler):
+        elif not hook_runs(agent, handler):
             yield False, "The hook doesn't run with {} and the clone at {}".format(python, clone)
         else:
             yield True, "The hook runs in {:.2f} seconds, with {} and the clone at {}".format(
                 time.monotonic() - began, python, clone)
-    if settings.get("disableAllHooks"):
-        yield False, "disableAllHooks is on in {}, so no hook runs".format(path)
+    yield from agent.check_extra(path, settings)
 
 
 @command("doctor", "check the data, the hooks, the skill and the rule", AGENT, SETTINGS, HOOKS_ONLY,
@@ -2159,8 +2418,11 @@ def check_hooks(path):
 swimlanes.py doctor --hooks-only""")
 def run_doctor(args):
     problems = 0
-    hooks = check_hooks(settings_argument(args)) if args.agent in (None, *HOOK_AGENTS) else []
-    for fine, message in [*check_data(), *hooks, *check_guide(guided_agents(args))]:
+    hooks = [(fine, "{}: {}".format(HOOK_AGENTS[key].title, message)) for key in hook_agents(args)
+             for fine, message in check_hooks(HOOK_AGENTS[key], settings_argument(args, key))]
+    for message in skipped_agents(args):
+        print("{:8} {}".format("-", message))
+    for fine, message in [*check_data(), *hooks, *(check_guide(guided_agents(args)) if not args.hooks_only else [])]:
         print("{:8} {}".format("ok" if fine else "PROBLEM", message))
         problems += not fine
     if problems:

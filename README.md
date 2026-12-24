@@ -135,7 +135,7 @@ Python 3.9 or later. On Windows, start it with `py -3 swimlanes.py`. On macOS an
 | `export` | Saves a copy that opens on any computer |
 | `upgrade-page` | Gives your page the newest design and keeps its data |
 | `path` | Prints where the page is |
-| `install`, `uninstall` | Starts or stops [recording Claude Code automatically](#recording-claude-code-automatically), and [tells every agent about the tracker](#telling-every-agent-about-it) |
+| `install`, `uninstall` | Starts or stops [recording every turn automatically](#recording-every-turn-automatically), and [tells every agent about the tracker](#telling-every-agent-about-it) |
 | `doctor` | Checks the data, the hooks, the skill and the rule |
 | `hook` | What the installed hooks run. You don't need it yourself |
 
@@ -198,7 +198,7 @@ catch everything.
 **Where the data is.** `~/agent-swimlanes`, or the folder named by the `SWIMLANES_HOME` environment
 variable. To try the command without touching your real history, set that to an empty folder.
 
-### Recording Claude Code automatically
+### Recording every turn automatically
 
 ```sh
 python3 swimlanes.py init
@@ -206,21 +206,47 @@ python3 swimlanes.py install
 python3 swimlanes.py doctor
 ```
 
-From then on, every prompt you send in Claude Code and every final reply is recorded, in the terminal, the
-desktop app and VS Code. Each prompt also gives Claude a short note asking it to add the goal and the work
-completed.
+This covers Claude Code and Codex, whichever you use on this machine. `--agent claude` or `--agent codex`
+picks one. **Codex needs [one more step from you](#codex) before it records anything.**
 
-- **Your settings are safe.** `install` changes `~/.claude/settings.json`, after copying it to
-  `settings.json.backup-<date>` in the same folder. Your other hooks and settings are kept. Running it again changes
-  nothing, and `uninstall` removes only what it added.
-- **Not recorded:** sub-agents, scripts such as `claude -p`, background task notices, scheduled prompts, and
-  the prompt that marks a swimlane done.
+From then on, every prompt you send and every final reply is recorded, in the terminal and the desktop apps.
+Each prompt also gives the agent a short note asking it to add the goal and the work completed.
+
+- **Your settings are safe.** `install` changes `~/.claude/settings.json`, and `hooks.json` and `config.toml` in
+  `~/.codex`, after copying each one to `<name>.backup-<date>` in the same folder. Your other hooks and settings
+  are kept. Running it again changes nothing, and `uninstall` removes only what it added.
+- **Not recorded:** sub-agents, scripts such as `claude -p` and `codex exec`, code reviews that Codex runs,
+  background task notices, scheduled prompts, and the prompt that marks a swimlane done.
 - **It never blocks you.** If something goes wrong, the turn just isn't recorded, and `doctor` says why.
 - **Keep the clone where it is.** The hooks point to it. If you move it, run `install` again from there.
 - **Permission:** outside auto mode, Claude Code may ask before Claude runs `swimlanes.py update`. You can
   choose not to be asked again.
 
 It needs Claude Code 2.1.139 or later.
+
+#### Codex
+
+**Approve the hooks once.** Codex ignores a new hook until you trust it, and `install` can't do that for you:
+
+1. In a terminal, start `codex` and type `/hooks`.
+2. Press `t` to trust both hooks, `UserPromptSubmit` and `Stop`. Codex also offers this when it starts.
+3. Run `python3 swimlanes.py doctor`. It says "You have approved the hooks".
+
+In the desktop app, the same list is in **Settings > Hooks**. If you move the clone and run `install` again, the hooks
+change, so Codex asks again.
+
+- **One folder is added to Codex's sandbox.** Codex blocks an agent's commands from writing outside its project.
+  `install` adds only the swimlane data folder to `writable_roots` in `config.toml`. If you use permission
+  profiles (`default_permissions`), it changes nothing there and tells you the line to add.
+- **GitHub details may be missing.** The sandbox has no internet access, so `update` can't ask GitHub about a PR
+  there. `swimlanes.py refresh`, in your own terminal, fills in a PR's branch, date and whether it is merged. A
+  commit that was already pushed keeps no link to its PR unless the agent gives one with `--pr`.
+- **If you set `SWIMLANES_HOME`,** note that Codex runs a background server that keeps the settings it
+  started with. After a change, run `codex app-server daemon restart`.
+
+Tested with Codex 0.179 and its 0.180 server in the macOS terminal. Not yet confirmed: the Codex desktop app and VS Code,
+and Codex itself on Linux and Windows. The automated tests run the installed hooks on all three systems, with
+sample input.
 
 ### Telling every agent about it
 
