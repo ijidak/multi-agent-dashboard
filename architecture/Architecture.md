@@ -109,11 +109,13 @@ The tests check both with a similar history.
 | `Stop` | Records the agent's last message as the reply |
 
 A hook always succeeds. It writes problems to `hook-problems.log` in the data folder, without any prompt
-text, and `doctor` reports them. [ADR 0011](adrs/0011-how-the-hooks-work.md) says what is skipped and why.
+text, and `doctor` reports them. [ADR 0011](adrs/0011-how-the-hooks-work.md) says what is skipped and why, and
+[ADR 0014](adrs/0014-recording-codex.md) what is different for Codex.
 
-To add an agent, write a class like `ClaudeCode` and add it to `HOOK_AGENTS`. The class says where the
-settings are, which app a session runs in, where it started, what the person typed and when a reply
-happened. `install`, `uninstall`, `doctor` and the recording are shared.
+To add an agent, write a class like `ClaudeCode` or `Codex` and add it to `HOOK_AGENTS` and `agent_folder()`. The
+class says where the settings are, which app a session runs in, where it started, what the person typed, when a
+reply happened, and how a hook is written and started. `plan_extra()` and `check_extra()` cover anything else the
+hooks need, such as Codex's `config.toml`. `install`, `uninstall`, `doctor` and the recording are shared.
 
 ## The skill and the rule
 
