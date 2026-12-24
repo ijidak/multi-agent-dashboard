@@ -29,6 +29,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1007,6 +1008,126 @@ def run_init(args):
          examples="swimlanes.py path")
 def run_path(args):
     print(page_path())
+
+
+# upgrade-page, open, export
+
+def design(page):
+    """A page without its data, to tell whether two pages look and work the same."""
+    return fill_page(page, {}, [])
+
+
+@command("upgrade-page", "give the page the newest design and keep its data",
+         details="""Puts the design in this clone's starter/swimlanes.html around the swimlanes you already have. Run it
+after updating the clone. The page as it was is kept beside it as swimlanes.backup.html, replacing the
+backup from the last upgrade. Agents can keep recording while it runs.""",
+         examples="swimlanes.py upgrade-page")
+def run_upgrade_page(args):
+    try:
+        newest = STARTER_PAGE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise Problem("This clone has no {}, so there is no design to upgrade to. Nothing was changed."
+                      .format(STARTER_PAGE)) from None
+    backup = page_path().with_name("swimlanes.backup.html")
+    with open_store("upgrade-page") as store:
+        same = design(store.page) == design(newest)
+        if not same:
+            replace_file(backup, store.page)
+            store.page = newest
+    if same:
+        print("Already the newest design: {}".format(page_path()))
+    else:
+        print("Upgraded: {}\nThe page as it was: {}".format(page_path(), backup))
+
+
+def browser_command():
+    """How to start the default browser, or None if it can't be told.
+
+    Opening a .html file isn't enough: it can belong to an editor. So ask what opens web links.
+    """
+    if sys.platform == "darwin":
+        script = ('ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL('
+                  '$.NSURL.URLWithString("https://example.com")).path.js')
+        try:
+            found = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script], timeout=10,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        app = found.stdout.decode("utf-8", "replace").strip()
+        return ["/usr/bin/open", "-a", app] if app else None
+    if WINDOWS:
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations"
+                                                          r"\UrlAssociations\https\UserChoice") as key:
+                program = winreg.QueryValueEx(key, "ProgId")[0]
+            line = winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, program + r"\shell\open\command")
+        except OSError:
+            return None
+        found = re.match(r'"([^"]+)"|(\S+)', line)
+        app = os.path.expandvars(found.group(1) or found.group(2)) if found else ""
+        return [app] if os.path.isfile(app) else None
+    return None
+
+
+def open_in_browser(path):
+    """Whether a browser was started. $BROWSER is used if it is set, on every system."""
+    address = path.as_uri()
+    if not os.environ.get("BROWSER"):
+        start = browser_command()
+        if start:
+            try:
+                process = subprocess.Popen(start + [address], stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return sys.platform != "darwin" or process.wait() == 0
+            except OSError:
+                pass
+        if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            return False  # no screen, and a browser in the terminal can't run the page
+    try:
+        return webbrowser.open(address)  # on Linux this asks xdg-settings for the default browser
+    except (OSError, webbrowser.Error):
+        return False
+
+
+@command("open", "open the dashboard in your browser",
+         details="Uses your default browser, or the one the BROWSER environment variable names.",
+         examples="swimlanes.py open")
+def run_open(args):
+    if not page_path().exists():
+        read_page()  # says how to create it
+    if not open_in_browser(page_path()):
+        raise Problem("No browser could be started. Open this file yourself: {}".format(page_path()))
+    print("Opened {}".format(page_path()))
+
+
+@command("export", "save a copy that opens on any computer",
+         option("path", metavar="PATH", help="the file to write, or a folder to put swimlanes.html in"),
+         details="""The copy is one file with the page and all of its data, so it needs nothing beside it. It isn't
+updated afterwards: export again for a newer one. An earlier copy at PATH is replaced, but any other
+kind of file is left alone.""",
+         examples="""swimlanes.py export ~/Desktop
+swimlanes.py export ~/Desktop/swimlanes-january.html""")
+def run_export(args):
+    target = Path(absolute(args.path))
+    if target.is_dir():
+        target = target / "swimlanes.html"
+    elif target.suffix.lower() not in (".html", ".htm"):
+        target = target.with_name(target.name + ".html")
+    if not target.parent.is_dir():
+        raise Problem("There is no folder {}. Nothing was saved.".format(target.parent))
+    if os.path.realpath(home()) in (os.path.realpath(target.parent), os.path.dirname(os.path.realpath(target))):
+        raise Problem("Choose a place outside the data folder, {}. Nothing was saved.".format(home()))
+    store = read_store()
+    if target.exists():
+        try:
+            tag_span(target.read_text(encoding="utf-8"), "swimlane-data")
+        except (Problem, UnicodeDecodeError, IsADirectoryError):
+            raise Problem("{} already exists and isn't a copy of the dashboard. Nothing was saved. Choose "
+                          "another name.".format(target)) from None
+    replace_file(target, fill_page(store.page, store.settings, [lane.dump() for lane in store.lanes]))
+    print("Saved a copy: {}\nIt holds {} swimlane(s) with every prompt and reply in full, so think before "
+          "sharing it.".format(target, len(store.lanes)))
 
 
 # prompt, handoff

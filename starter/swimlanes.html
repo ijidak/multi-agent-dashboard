@@ -149,6 +149,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 .tool { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px; border-radius: 10px; color: var(--ink-2); white-space: nowrap; }
 .tool:hover, .tool[aria-expanded="true"] { background: var(--selected); color: var(--ink); }
 .tool.up .icon { transform: scaleY(-1); }
+.fresh { display: flex; align-items: center; gap: 2px; margin-left: auto; color: var(--ink-3); font-size: 13px; white-space: nowrap; }
 .chips { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 6px 10px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 9px 0 12px; border-radius: 14px; background: var(--selected); font-size: 13px; }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -321,8 +322,8 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 @container main (max-width: 760px) {
   .bar { flex-wrap: wrap; gap: 4px 12px; padding-bottom: 10px; }
-  .bar h1, .bar .summary, .bar .pill { margin-top: 10px; }
-  .finder { flex: 1 0 100%; }
+  .bar h1, .bar .summary, .bar .pill, .fresh { margin-top: 10px; }
+  .finder { flex: 1 0 100%; order: 1; }
   .search { flex: 1; }
   .filters { top: 88px; max-height: calc(100% - 102px); }
   .row, .row.child {
@@ -359,6 +360,9 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .head .tools { flex: 1 0 100%; order: 3; margin: -4px 0 -4px 33px; }
   .head .x { order: 2; }
 }
+@container main (max-width: 520px) or ((min-width: 761px) and (max-width: 940px)) {
+  .fresh .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 @media (max-width: 760px) {
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .side { flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px; overflow: visible; }
@@ -369,7 +373,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .main { padding: 0 8px 8px; }
   .bar { min-height: 40px; padding-bottom: 8px; }
   .bar h1 { display: none; }
-  .bar .summary, .bar .pill { margin-top: 0; }
+  .bar .summary, .bar .pill, .fresh { margin-top: 0; }
   .filters { top: 72px; right: 8px; width: calc(100% - 16px); max-height: calc(100% - 80px); }
   .split { height: 14px; }
   .pane { --pane: 62%; }
@@ -395,6 +399,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.5 3.5"/></symbol>
   <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2 4h12M4.500 8h7M6.500 12h3"/></symbol>
   <symbol id="i-sort" viewBox="0 0 16 16"><path d="M4.500 2.500v11M2 11l2.500 2.500L7 11M9.500 4H14M9.500 8H13M9.500 12h2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.500 8a5.500 5.500 0 1 1-1.700-4M13.700 1.800v3.200h-3.200"/></symbol>
   <symbol id="i-close" viewBox="0 0 16 16"><path d="m3.5 3.5 9 9M12.5 3.500l-9 9"/></symbol>
 </svg>
 
@@ -430,6 +435,10 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
       </div>
       <button class="tool" id="filter" type="button" aria-expanded="false" aria-controls="filters"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>Filter</button>
       <button class="tool sort" id="sort" type="button" title="Sort by date"><svg class="icon" aria-hidden="true"><use href="#i-sort"/></svg><span class="label"><span class="sr">Sort by date: </span><span id="order">Newest first</span></span></button>
+    </div>
+    <div class="fresh">
+      <span id="loaded"><span class="word">Loaded </span><span id="time"></span></span>
+      <button class="tool" id="refresh" type="button" title="Refresh: load the newest data" aria-label="Refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button>
     </div>
   </header>
   <section class="card filters" id="filters" role="dialog" aria-label="Filter" hidden></section>
@@ -550,6 +559,29 @@ const Model = (() => {
       for (let i = below.length - 1; i >= 0; i--) stack.push({ lane, node: below[i], depth: row.depth + 1 });
     }
     return rows;
+  }
+
+  /* ---------- finding a node again after a reload ---------- */
+
+  /** What to remember about a node: its swimlane's name, its own name and when it was made. */
+  const placeOf = (lane, node) => [lane.name, text(node.name), text(node.timestamp)];
+
+  /** Returns a function that finds a remembered node in newer data, as { lane, node }, or null. A name
+      changes once, when the real goal is set, and a node can move to another swimlane. Its time never
+      changes, but it counts only if no other node has the same one. */
+  function finder(lanes) {
+    const byKey = new Map(), byName = new Map(), byTime = new Map();
+    for (const lane of lanes) for (const node of lane.nodes) {
+      const found = { lane, node }, name = text(node.name), time = text(node.timestamp);
+      byKey.set(keyOf(lane, node), found);
+      if (!byName.has(name)) byName.set(name, found);
+      byTime.set(time, byTime.has(time) ? null : found);
+    }
+    return place => {
+      if (!Array.isArray(place)) return null;
+      const [lane, name, time] = place;
+      return byKey.get(lane + "\n" + name) || byName.get(name) || byTime.get(time) || null;
+    };
   }
 
   /* ---------- meaning ---------- */
@@ -964,6 +996,7 @@ Then confirm that it is marked done. Don't start any other work.
   }
 
   return { text, list, readSettings, readLanes, newestFirst, oldestFirst, childrenOf, parentOf, hasChildren, descendantsOf, treeOf, keyOf,
+    placeOf, finder,
     rowsOf, kindOf, waitsOnPerson, codeBlock, nodeMarkdown, donePrompt, safeUrl, parseBlocks, parseInline,
     readQuery, searchText, matchesSearch, rangesOf, FILTERS, filterChoices, activeFilters, findMatches, waysTo };
 })();
@@ -995,6 +1028,7 @@ Then confirm that it is marked done. Don't start any other work.
     filters: {},          // what each filter is set to, by its id
     matches: null,        // swimlane -> its matching nodes, or null when nothing is searched or filtered
     before: null,         // what was expanded, and where the list was, before the search
+    inList: false,        // the arrow keys were moving through the list before a reload
   };
 
   /* ---------- building elements ---------- */
@@ -1252,7 +1286,7 @@ Then confirm that it is marked done. Don't start any other work.
     }
     if (lanes.length) return says("All done", el("p", {}, "Every swimlane is in Archived. Your next prompt starts a new one here."));
     return says("No swimlanes yet",
-      el("p", {}, "Send a prompt in Claude Code or Codex, then reload this page. Your prompt starts a swimlane, and each turn after that is added to it."),
+      el("p", {}, "Send a prompt in Claude Code or Codex, then come back to this page. Your prompt starts a swimlane, and each turn after that is added to it."),
       el("p", {}, "You don\u2019t have to type anything here. If nothing appears, ask your agent to check the swimlane tracker\u2019s setup."));
   }
 
@@ -1406,6 +1440,12 @@ Then confirm that it is marked done. Don't start any other work.
   }
   /** Open a node wherever it is in the tree, expanding the way to it. */
   function reveal(lane, node) {
+    if (!state.rows.some(row => row.lane === lane)) { // it left the list while its node stayed open
+      state.open = Model.keyOf(lane, node);
+      state.reading = { lane, node };
+      renderPane();
+      return;
+    }
     const way = [];
     for (let above = Model.parentOf(lane, node); above; above = Model.parentOf(lane, above)) way.unshift(above);
     for (const above of way) toggle(rowAt(Model.keyOf(lane, above)), true);
@@ -1440,6 +1480,10 @@ Then confirm that it is marked done. Don't start any other work.
     const fields = $("pane").querySelector(".fields"), top = fields ? fields.scrollTop : 0;
     renderPane();
     if (state.open && fields) $("pane").querySelector(".fields").scrollTop = top;
+    showSearch();
+  }
+  /** Bring everything around the list in line with the search and filters. */
+  function showSearch() {
     renderChips();
     $("clear-query").hidden = !$("query").value;
     $("match-key").hidden = !state.matches;
@@ -1483,10 +1527,13 @@ Then confirm that it is marked done. Don't start any other work.
   });
   $("clear-query").addEventListener("click", () => { $("query").value = ""; refresh(); $("query").focus(); });
 
-  $("sort").addEventListener("click", () => {
-    state.oldestFirst = !state.oldestFirst;
+  function showOrder() {
     $("order").textContent = state.oldestFirst ? "Oldest first" : "Newest first";
     $("sort").classList.toggle("up", state.oldestFirst);
+  }
+  $("sort").addEventListener("click", () => {
+    state.oldestFirst = !state.oldestFirst;
+    showOrder();
     $("live").textContent = $("order").textContent;
     renderList();
     $("list").scrollTop = 0;
@@ -1522,7 +1569,7 @@ Then confirm that it is marked done. Don't start any other work.
     }
   }
   function showFilters(open, focus = true) {
-    if (open && !$("filters").firstChild) buildFilters();
+    if (open && !$("filters").firstChild) { buildFilters(); showFilterValues(); }
     $("filters").hidden = !open;
     $("filter").setAttribute("aria-expanded", String(open));
     if (focus) (open ? $("filters").querySelector("[data-filter]") : $("filter")).focus();
@@ -1594,7 +1641,7 @@ Then confirm that it is marked done. Don't start any other work.
     if (index < 0) return;
     const { lane, node, depth, key } = state.rows[index];
     const go = to => { if (state.rows[to]) { setCurrent(state.rows[to].key); if (state.open) openPane(state.rows[to].key); } };
-    const started = inList && target !== $("list");
+    const started = (inList || state.inList) && target !== $("list");
     switch (event.key) {
       case "ArrowDown": go(started ? index + 1 : index); break;
       case "ArrowUp": go(started ? index - 1 : index); break;
@@ -1638,9 +1685,182 @@ Then confirm that it is marked done. Don't start any other work.
     if (step) { event.preventDefault(); sizePane($("pane").offsetHeight + step); }
   });
 
+  /* ---------- keeping your place through a reload ----------
+     Everything is saved as the page goes away and put back when it returns. Nodes are remembered by
+     Model.placeOf, because the data may have changed in between. See architecture/adrs/0012. */
+
+  // Files opened from disk can share one store, so the key has this file's own path.
+  const STORE = "swimlanes:" + location.pathname;
+
+  function savePlace() {
+    const find = new Map();
+    for (const lane of lanes) for (const node of lane.nodes) find.set(Model.keyOf(lane, node), [lane, node]);
+    const place = key => find.has(key) ? Model.placeOf(...find.get(key)) : null;
+    const places = keys => [...keys].map(place).filter(Boolean);
+    const list = $("list"), top = list.getBoundingClientRect().top, fields = $("pane").querySelector(".fields");
+    const box = $("query"), focused = document.activeElement || document.body, { filter, end } = focused.dataset;
+    // A few of the rows on show, so that one of them is still there afterwards to line the list up with.
+    const seen = [];
+    let index = list.scrollTop > 0 ? firstRowOnShow() : drawn();
+    for (; index < drawn() && seen.length < 20; index++) seen.push([place(state.rows[index].key), list.children[index].getBoundingClientRect().top - top]);
+    const ways = state.matches ? Model.waysTo(state.matches) : null;
+    const saved = {
+      folder: state.folder, oldestFirst: state.oldestFirst, plain: state.plain, query: box.value, filters: state.filters,
+      expanded: places(state.before ? state.before.expanded : state.expanded),
+      // While searching: what was opened or closed by hand, and where the list was before.
+      opened: ways && places([...state.expanded].filter(key => !ways.has(key))),
+      closed: ways && places([...ways].filter(key => !state.expanded.has(key))),
+      before: state.before && { top: state.before.top, drawn: state.before.drawn },
+      current: place(state.current), open: place(state.open), seen, top: list.scrollTop,
+      paneTop: fields ? fields.scrollTop : 0, paneSize: $("pane").style.getPropertyValue("--pane"),
+      filtering: !$("filters").hidden,
+      // Only what the keyboard was on. After a click, nothing shows a focus ring, and it shouldn't start to.
+      focus: !focused.matches(":focus-visible") ? null : focused.closest("#list") ? "list" : focused.closest(".fields") ? ".fields"
+        : filter ? `[data-filter="${filter}"]` + (end ? `[data-end="${end}"]` : "") : focused.id && "#" + focused.id,
+      inList: list.contains(focused),
+      caret: [box.selectionStart, box.selectionEnd],
+    };
+    const packed = JSON.stringify(saved);
+    try { sessionStorage.setItem(STORE, packed); return; } catch { /* refused, or full */ }
+    try { sessionStorage.removeItem(STORE); } catch { /* refused */ }
+    try { history.replaceState({ [STORE]: packed }, ""); } catch { /* the page opens as new */ }
+  }
+
+  function savedPlace() {
+    for (const read of [() => sessionStorage.getItem(STORE), () => history.state?.[STORE]]) {
+      try {
+        const saved = JSON.parse(read());
+        if (saved && typeof saved === "object") return saved;
+      } catch { /* try the next one */ }
+    }
+    return null;
+  }
+
+  /** The first row at least partly on show. The rows are in order, so halve the search each time. */
+  function firstRowOnShow() {
+    const list = $("list"), top = list.getBoundingClientRect().top;
+    let low = 0, high = drawn();
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (list.children[middle].getBoundingClientRect().bottom <= top) low = middle + 1; else high = middle;
+    }
+    return low;
+  }
+
+  function restorePlace(saved) {
+    const find = Model.finder(lanes), list = $("list");
+    const key = place => { const found = find(place); return found && Model.keyOf(found.lane, found.node); };
+    const keys = places => new Set((places || []).map(key).filter(Boolean));
+
+    state.folder = FOLDERS.some(item => item.id === saved.folder) ? saved.folder : "active";
+    state.oldestFirst = saved.oldestFirst === true;
+    state.plain = saved.plain === true;
+    state.filters = saved.filters || {};
+    state.expanded = keys(saved.expanded);
+    $("query").value = saved.query || "";
+    state.search = Model.readQuery($("query").value);
+    if (state.search.terms.length || Model.activeFilters(state.filters).length) {
+      state.before = { expanded: state.expanded, top: 0, drawn: 0, ...saved.before };
+      state.matches = Model.findMatches(lanes.filter(folder().holds), state.search, state.filters);
+      state.expanded = Model.waysTo(state.matches);
+      for (const opened of keys(saved.opened)) state.expanded.add(opened);
+      for (const closed of keys(saved.closed)) state.expanded.delete(closed);
+    }
+    // What is being read stays open, even if its swimlane was archived in the meantime.
+    state.reading = find(saved.open);
+    state.open = state.reading && key(saved.open);
+    state.current = key(saved.current);
+    if (saved.paneSize) $("pane").style.setProperty("--pane", saved.paneSize);
+    if (saved.filtering && lanes.length) showFilters(true, false);
+    showOrder();
+    renderPane();
+
+    const places = new Map((saved.seen || []).map(([place, offset]) => [key(place), offset]));
+    const rows = shownLanes().flatMap(lane => Model.rowsOf(lane, state.expanded));
+    const anchor = rows.findIndex(row => places.has(row.key));
+    renderList(Math.max(FULL, anchor + 100, rows.findIndex(row => row.key === state.current) + 1));
+    showSearch();
+    // Rows get their real height once they are drawn, so line up again after the first frame.
+    const lineUp = () => {
+      const row = list.children[anchor];
+      if (row) list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - places.get(rows[anchor].key);
+      const fields = $("pane").querySelector(".fields");
+      if (fields) fields.scrollTop = saved.paneTop || 0;
+    };
+    if (anchor < 0) list.scrollTop = saved.top || 0;
+    lineUp();
+    requestAnimationFrame(lineUp);
+
+    state.inList = saved.inList === true;
+    const target = saved.focus === "list" ? rowElement(rowAt(state.current)) : saved.focus && document.querySelector(saved.focus);
+    if (target) target.focus({ preventScroll: true });
+    if (target === $("query") && saved.caret) target.setSelectionRange(...saved.caret);
+  }
+
+  /* ---------- staying up to date ----------
+     A page opened from disk can't read its own file again, so it has to reload. It does when the person
+     comes back to it, at a moment when that interrupts nothing. */
+
+  const STALE = 30000, CALM = 300;
+  const loaded = Date.now();
+  const back = { due: false, typed: false, pressed: false, timer: 0 };
+
+  function reload() {
+    savePlace();
+    location.reload();
+  }
+  function showLoaded() {
+    const today = new Date(loaded).toDateString() === new Date().toDateString();
+    const time = new Date(loaded).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    $("time").textContent = today ? time : when(loaded);
+    $("loaded").title = "The data was last loaded " + when(loaded, true);
+  }
+  const typesIn = target => target instanceof Element && target.closest("input, select, textarea");
+  function busy() {
+    const box = document.activeElement || document.body, selection = getSelection();
+    return back.pressed || (back.typed && Boolean(typesIn(box))) || (!selection.isCollapsed && selection.toString() !== "") ||
+      (box.tagName === "INPUT" && box.selectionStart !== box.selectionEnd);
+  }
+  /** Reload after a short pause in what the person is doing. If they are busy, the next thing they do asks again. */
+  function whenCalm() {
+    clearTimeout(back.timer);
+    if (back.due) back.timer = setTimeout(() => { if (!busy()) reload(); }, CALM);
+  }
+  function comeBack() {
+    if (document.visibilityState !== "visible") return;
+    showLoaded();
+    if (!back.due && Date.now() - loaded >= STALE) {
+      back.due = true;
+      back.typed = false;
+    }
+    whenCalm();
+  }
+  document.addEventListener("visibilitychange", comeBack);
+  window.addEventListener("focus", comeBack);
+  window.addEventListener("pageshow", comeBack);
+  window.addEventListener("blur", () => { back.pressed = false; });
+  document.addEventListener("pointerdown", event => { back.pressed = true; if (typesIn(event.target)) back.typed = true; whenCalm(); }, true);
+  for (const name of ["pointerup", "pointercancel"]) document.addEventListener(name, () => { back.pressed = false; whenCalm(); }, true);
+  document.addEventListener("keydown", event => { if (typesIn(event.target)) back.typed = true; whenCalm(); }, true);
+  document.addEventListener("focusout", event => { if (!typesIn(event.relatedTarget)) back.typed = false; whenCalm(); });
+  document.addEventListener("selectionchange", whenCalm);
+  document.addEventListener("scroll", whenCalm, { capture: true, passive: true });
+  $("refresh").addEventListener("click", reload);
+  window.addEventListener("pagehide", savePlace);
+
   $("finder").hidden = !lanes.length;
   renderLegend();
-  renderList();
+  showLoaded();
+  const saved = savedPlace();
+  try {
+    if (saved) restorePlace(saved); else renderList();
+  } catch { // never let a saved place stop the page from opening
+    Object.assign(state, { folder: "active", expanded: new Set(), current: null, open: null, reading: null, search: Model.readQuery(""), filters: {}, matches: null, before: null });
+    $("query").value = "";
+    renderPane();
+    renderList();
+    showSearch();
+  }
 })();
 </script>
 </body>

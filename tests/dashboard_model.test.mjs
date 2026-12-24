@@ -35,6 +35,18 @@ test("rows appear only beneath expanded nodes, oldest child first", () => {
   assert.deepEqual(names(Model.rowsOf(one, new Set([key("a")]))), ["0:root"]);
 });
 
+test("a remembered node is found again after it is renamed or moved, but never confused with another", () => {
+  const at = second => ({ timestamp: `2026-01-01T00:00:0${second}.123Z` });
+  const old = lane([node("root", null, at(1)), node("a", "root", at(2)), node("b", "a", at(3)), node("c", "b", at(3))]);
+  const places = old.nodes.map(item => JSON.parse(JSON.stringify(Model.placeOf(old, item))));
+  const found = (...lanes) => places.map(Model.finder(lanes)).map(item => item && `${item.lane.name}/${item.node.name}`);
+  assert.deepEqual(found(old), ["lane/root", "lane/a", "lane/b", "lane/c"]);
+  const renamed = lane([node("new root", null, at(1)), node("a", "new root", at(2))], { swimlaneName: "new lane" });
+  const moved = lane([node("b", null, at(3)), node("new c", "b", at(3))], { swimlaneName: "other" });
+  assert.deepEqual(found(renamed, moved), ["new lane/new root", "new lane/a", "other/b", null], "two nodes share c's time, so it isn't guessed");
+  assert.deepEqual([null, 7, [], ["x"]].map(Model.finder([old])), [null, null, null, null]);
+});
+
 test("a node with a missing parent, or in a loop, still appears", () => {
   const one = lane([node("root", null), node("lost", "nowhere"), node("x", "y"), node("y", "x"), node("self", "self")]);
   const all = Model.descendantsOf(one, one.root).map(item => item.name);
