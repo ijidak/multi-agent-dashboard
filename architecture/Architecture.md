@@ -80,6 +80,22 @@ Besides the files in [`docs/data-format.md`](../docs/data-format.md), the data f
 `session-notes.json`, which remembers facts about a turn in progress
 ([ADR 0008](adrs/0008-session-notes.md)).
 
+## The hooks
+
+`install` adds two entries to an agent's settings. Each one runs `swimlane_hook()` in `swimlanes.py`:
+
+| Event | What the hook does |
+|---|---|
+| `UserPromptSubmit` | Records the prompt, then gives the agent the exact `update` command in under 80 words |
+| `Stop` | Records the agent's last message as the reply |
+
+A hook always succeeds. It writes problems to `hook-problems.log` in the data folder, without any prompt
+text, and `doctor` reports them. [ADR 0011](adrs/0011-how-the-hooks-work.md) says what is skipped and why.
+
+To add an agent, write a class like `ClaudeCode` and add it to `HOOK_AGENTS`. The class says where the
+settings are, which app a session runs in, where it started, what the person typed and when a reply
+happened. `install`, `uninstall`, `doctor` and the recording are shared.
+
 ## Adding to swimlanes.py
 
 The file is divided into sections, listed at the top. A command is one function with `@command` above

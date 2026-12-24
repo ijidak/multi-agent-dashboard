@@ -13,6 +13,7 @@ How this file is laid out:
     Git and GitHub  looking up commits and PRs
     Changes         what each kind of write does to the store (@change)
     Commands        what the user types (@command)
+    Hooks           recording turns automatically: hook, install, uninstall, doctor
 
 To add a command, write one function under "Commands" with @command above it. To add a kind of
 write, add one function under "Changes" with @change. Nothing else needs to be registered.
@@ -24,13 +25,14 @@ import json
 import os
 import random
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # ---------------------------------------------------------------------------------------------
@@ -74,6 +76,10 @@ class Problem(Exception):
 
 class LockBusy(Problem):
     """Another process held the write lock for the whole wait."""
+
+
+class NoSwimlane(Problem):
+    """The session has no swimlane yet."""
 
 
 def home():
@@ -458,8 +464,8 @@ class Store:
     def require_lane(self, session, at=None):
         lane = self.current_lane(session, at)
         if lane is None:
-            raise Problem("No swimlane lists session {}. Record its prompt first with: "
-                          "swimlanes.py prompt".format(session))
+            raise NoSwimlane("No swimlane lists session {}. Record its prompt first with: "
+                             "swimlanes.py prompt".format(session))
         return lane
 
     def named_lane(self, name):
@@ -766,8 +772,11 @@ def change(kind):
 
 
 def submit(kind, quick=False, **fields):
-    """Make one change safely and return a short message. Hooks pass quick=True."""
-    fields = clean(dict(fields, type=kind, at=now()))
+    """Make one change safely and return a short message. Hooks pass quick=True.
+
+    Pass at only for something that happened before now.
+    """
+    fields = clean({"at": now(), **fields, "type": kind})
     try:
         with open_store(kind, fields.get("agent"), fields.get("session"), quick) as store:
             return store.apply(fields)
@@ -818,8 +827,9 @@ def apply_handoff(store, fields):
     else:
         node = store.new_node(fields, store.user, node["startDirectory"])
         store.add_node(lane, node)
-    goal = store.notes.pop(fields["session"], {}).get("replyGoal")
+    goal = store.notes.get(fields["session"], {}).get("replyGoal")
     if goal:
+        del store.notes[fields["session"]]
         store.set_goal(lane, node, goal)
     return "Recorded the reply in swimlane {}".format(lane.name)
 
@@ -1311,6 +1321,442 @@ def run_show(args):
         if args.text:
             for line in node["promptOrInstructions"].split("\n"):
                 print("   | " + line)
+
+
+# ---------------------------------------------------------------------------------------------
+# Hooks
+# ---------------------------------------------------------------------------------------------
+
+# An agent's hooks run this at the start and end of every turn. To support another agent, write a class
+# like ClaudeCode and add it to HOOK_AGENTS. See architecture/adrs/0011-how-the-hooks-work.md
+
+HOOK_EVENTS = ("UserPromptSubmit", "Stop")
+HOOK_TIMEOUT_SECONDS = 10
+HOOK_WORKS = "The swimlane hook works."
+HOOK_LOG_BYTES = 50_000
+TRANSCRIPT_TAIL_BYTES = 2_000_000
+
+# Python exits with code 2 when a script is missing, and an agent takes 2 to mean "block this prompt".
+# This does nothing instead, so moving or deleting the clone can't stop anyone from working.
+HOOK_LAUNCHER = ("import sys;sys.path.insert(0,sys.argv[1]);from importlib.util import find_spec;"
+                 "find_spec('swimlanes') and __import__('swimlanes').swimlane_hook(*sys.argv[2:])")
+
+
+class ClaudeCode:
+    """What is particular to Claude Code. See https://code.claude.com/docs/en/hooks"""
+
+    name = "Claude"
+    title = "Claude Code"
+    surfaces = {"cli": "Claude Code CLI", "claude-desktop": "Claude Code Desktop",
+                "claude-vscode": "Claude Code VS Code"}
+    # How a prompt starts when Claude Code wrote it and not the person.
+    not_typed = ("<task-notification", "<agent-message", "<cross-session-message", "<teammate-message",
+                 "<mcp-resource-update", "<mcp-polling-update", "<<autonomous-loop",
+                 "Another Claude session sent a message", "[SYSTEM NOTIFICATION")
+    # What an editor puts in front of a prompt, and the lines around pasted text.
+    added_before = re.compile(r"\s*<(ide_selection|ide_opened_file|system-reminder)>.*?</\1>", re.S)
+    paste_marks = re.compile(r"^</?pasted_content id=\"[^\"\n]*\">\n?", re.M)
+
+    def settings_path(self):
+        return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
+
+    def surface(self):
+        """The app the session runs in, or None if this is a script with no person present."""
+        started_by = os.environ.get("CLAUDE_CODE_ENTRYPOINT", "")
+        if started_by not in self.surfaces and not started_by.startswith("sdk"):
+            log_hook_problem("Skipped a session with an unknown CLAUDE_CODE_ENTRYPOINT: {!r}".format(started_by))
+        return self.surfaces.get(started_by)
+
+    def start_directory(self, event):
+        return os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")  # cwd follows Claude's `cd`
+
+    def typed_text(self, event):
+        """The prompt as the person sent it, or "" if they didn't send it."""
+        text = event.get("prompt") or ""
+        found = self.added_before.match(text)
+        while found:
+            text = text[found.end():]
+            found = self.added_before.match(text)
+        if text.lstrip().startswith(self.not_typed) or self.is_scheduled(event):
+            return ""
+        text = self.paste_marks.sub("", text).strip()
+        kinds = [item.get("type") or "file" for item in event.get("attachments") or []]
+        return text or ("[Attached: {}]".format(", ".join(kinds)) if kinds else "")
+
+    # Two facts are only in the transcript. Its format isn't documented, so when an entry is missing or
+    # can't be read, these answer as if there were nothing special about the turn.
+
+    def transcript(self, event, *marks):
+        """The recent transcript entries that contain any of the marks, oldest first."""
+        try:
+            with open(event["transcript_path"], "rb") as file:
+                size = file.seek(0, os.SEEK_END)
+                file.seek(max(0, size - TRANSCRIPT_TAIL_BYTES))
+                lines = file.read().split(b"\n")
+        except (OSError, KeyError, TypeError):
+            return
+        for line in lines:
+            if any(mark in line for mark in marks):
+                with contextlib.suppress(ValueError):
+                    entry = json.loads(line.decode("utf-8", "replace"))
+                    if isinstance(entry, dict):
+                        yield entry
+
+    def is_scheduled(self, event):
+        """Whether a scheduled task or a /loop has just sent this prompt."""
+        for entry in self.transcript(event, b'"scheduled_task_fire"'):
+            if entry.get("subtype") == "scheduled_task_fire" and entry.get("prompt") == event.get("prompt"):
+                with contextlib.suppress(*DAMAGE):
+                    if (when(now()) - when(str(entry["timestamp"]).replace("Z", "+00:00"))).total_seconds() < 30:
+                        return True
+        return False
+
+    def reply_time(self, event):
+        """The time to record a reply under, or None for now.
+
+        A prompt sent while Claude is working is recorded at once. If Claude hasn't read it by the end
+        of the turn, it starts the next one, so this turn's reply belongs just before it.
+        """
+        waiting, turn = [], None
+        for entry in self.transcript(event, b'"queue-operation"', b'"promptId"'):
+            operation, content = entry.get("operation"), str(entry.get("content") or "")
+            if entry.get("type") == "user" and entry.get("promptId") != turn:
+                waiting, turn = [], entry.get("promptId")  # a new turn has read what was waiting
+            elif operation == "enqueue" and not content.lstrip().startswith(self.not_typed):
+                waiting.append(content)
+            elif operation == "remove":
+                waiting = [item for item in waiting if item != content]
+        if not waiting or turn != event.get("prompt_id"):
+            return None  # or the transcript, which is written a little late, hasn't reached this turn
+        store, text = read_store(), clean(self.typed_text({"prompt": waiting[0]}))
+        if text.startswith(DONE_LINE):
+            sent = [store.notes.get(event["session_id"], {}).get("skipTurnFrom")]
+        else:
+            lane = store.current_lane(event["session_id"])
+            sent = [node["timestamp"] for node in lane.nodes if node["promptOrInstructions"] == text] if lane else []
+        return just_before(sent[-1]) if sent and sent[-1] else None
+
+
+HOOK_AGENTS = {"claude": ClaudeCode()}
+
+
+def just_before(timestamp):
+    return (when(timestamp) - timedelta(milliseconds=1)).isoformat(timespec="milliseconds")
+
+
+def log_hook_problem(text):
+    """Add a line to hook-problems.log, which `doctor` reads. Never put a prompt in it."""
+    path = home() / "hook-problems.log"
+    with contextlib.suppress(OSError):
+        if path.exists() and path.stat().st_size > HOOK_LOG_BYTES:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines(True)
+            replace_file(path, "".join(lines[-100:]))
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8", errors="replace", newline="\n") as file:
+            file.write("{} {}\n".format(now(), one_line(text, 500)))
+
+
+def shell_word(text):
+    """Quote text for the agent's shell. On Windows that is Git Bash or PowerShell."""
+    if not WINDOWS:
+        return shlex.quote(text)
+    text = text.replace("\\", "/")
+    return text if re.fullmatch(r"[\w:/.~-]+", text) else '"{}"'.format(text)
+
+
+def update_note(session, python):
+    """What the agent is told at the start of each turn. Keep it short: it uses tokens every time."""
+    if WINDOWS and " " in python[0]:  # PowerShell would print a quoted program name instead of running it
+        python = [Path(python[0]).stem] + python[1:]
+    start = " ".join(shell_word(word) for word in python + [str(Path(__file__).resolve())])
+    return ("The person tracks this session in a swimlane history. Once, just before your final reply, run:\n"
+            "{0} update --session {1} --goal \"THIS PROMPT'S GOAL\" --work \"WHAT YOU COMPLETED\" "
+            "--reply-goal \"WHAT THE PERSON DOES NEXT\"\n"
+            "Repeat --work as needed. Add --dir, --commit and --pr for anything changed. "
+            "If this prompt's goal is unrelated to the session's earlier ones, first run:\n"
+            "{0} new-lane --session {1}").format(start, shell_word(session))
+
+
+def record_hook_event(agent, event, python):
+    """Record the start or end of a turn. Return what to print, or None."""
+    kind = event.get("hook_event_name")
+    if kind == "SelfTest":
+        return HOOK_WORKS
+    if kind not in HOOK_EVENTS or event.get("agent_id") or not page_path().exists():
+        return None  # only a sub-agent has an agent_id
+    surface, session = agent.surface(), event["session_id"]
+    if surface is None:
+        return None
+    if kind == "UserPromptSubmit":
+        text = agent.typed_text(event)
+        if not text:
+            return None
+        submit("prompt", quick=True, agent=agent.name, session=session, surface=surface,
+               startDirectory=agent.start_directory(event), text=text)
+        if text.startswith(DONE_LINE):
+            return None
+        return json.dumps({"hookSpecificOutput": {
+            "hookEventName": kind, "additionalContext": update_note(session, python)}})
+    text = (event.get("last_assistant_message") or "").strip("\r\n")
+    if text.strip():
+        with contextlib.suppress(NoSwimlane):  # such as a session that began before `install`
+            submit("handoff", quick=True, session=session, text=text, at=agent.reply_time(event) or now())
+    return None
+
+
+def swimlane_hook(agent, *python):
+    """Handle the event on standard input. Whatever goes wrong, the agent carries on as normal."""
+    try:
+        output = record_hook_event(HOOK_AGENTS[agent], json.loads(read_stdin()), list(python) or [sys.executable])
+        if output:
+            print(output)
+    except Exception as error:
+        log_hook_problem("{}: {}".format(type(error).__name__, error))
+
+
+# Installing
+
+def main_clone():
+    """The folder of the main clone, even when this file is running from one of its git worktrees."""
+    folder = Path(__file__).resolve().parent
+    if (folder / ".git").is_file():
+        shared = Path(os.path.abspath(folder / (git(folder, "rev-parse", "--git-common-dir") or ".git")))
+        if shared.name == ".git":
+            return shared.parent
+    return folder
+
+
+def run_quietly(command, stdin=b""):
+    """What a command prints, or None if it can't start, fails or hangs."""
+    try:
+        result = subprocess.run(command, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return result.stdout.decode("utf-8", "replace").strip() if result.returncode == 0 else None
+
+
+def lasting_python():
+    """The command for a Python 3.9 or later whose path stays the same when Python is upgraded."""
+    if WINDOWS:
+        launchers = [Path(os.environ.get("SystemRoot", r"C:\Windows"), "py.exe"),
+                     Path(os.environ.get("LOCALAPPDATA", ""), "Programs", "Python", "Launcher", "py.exe"),
+                     shutil.which("py")]
+        choices = [[str(launcher), "-3"] for launcher in launchers if launcher]
+    else:
+        choices = [["/usr/bin/python3"], ["/opt/homebrew/bin/python3"], ["/usr/local/bin/python3"]]
+        if sys.platform == "darwin" and run_quietly(["xcode-select", "-p"]) is None:
+            del choices[0]  # without Apple's developer tools, it only offers to install them
+    for choice in choices + [[sys.executable]]:
+        if os.path.isabs(choice[0]) and run_quietly(
+                choice + ["-I", "-c", "import sys; print(sys.version_info >= (3, 9))"]) == "True":
+            return choice
+    raise Problem("No working Python 3.9 or later was found.")
+
+
+def hook_handler(key, python, clone):
+    """The settings entry for one hook. The arguments go straight to Python, so nothing needs quoting."""
+    return {"type": "command", "command": python[0],
+            "args": python[1:] + ["-I", "-c", HOOK_LAUNCHER, str(clone), key] + python,
+            "timeout": HOOK_TIMEOUT_SECONDS}
+
+
+def is_our_hook(handler):
+    return "swimlane_hook" in json.dumps(handler)
+
+
+def hook_runs(handler):
+    """Whether a hook starts and reaches this program."""
+    command = [handler["command"]] + handler["args"]
+    return run_quietly(command, b'{"hook_event_name": "SelfTest"}') == HOOK_WORKS
+
+
+def read_settings(path):
+    """An agent's settings. A file that isn't in the expected form is reported and never changed."""
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+    except ValueError as error:
+        raise Problem("{} isn't valid JSON, so nothing was changed: {}".format(path, error)) from None
+    hooks = settings.get("hooks", {}) if isinstance(settings, dict) else None
+    groups = list(hooks.values()) if isinstance(hooks, dict) else [None]
+    if not all(isinstance(item, list) for item in groups) or not all(
+            isinstance(group, dict) and isinstance(group.get("hooks", []), list) for item in groups for group in item):
+        raise Problem("The hooks in {} aren't in the expected form, so nothing was changed.".format(path))
+    return settings
+
+
+def our_hooks(settings, event):
+    return [handler for group in settings.get("hooks", {}).get(event, [])
+            for handler in group.get("hooks", []) if is_our_hook(handler)]
+
+
+def without_our_hooks(settings, events):
+    """A copy of the settings without our hooks in these events, or anything that leaves empty."""
+    settings = json.loads(json.dumps(settings))
+    hooks = settings.get("hooks", {})
+    for event in events:
+        if not our_hooks(settings, event):
+            continue
+        groups = []
+        for group in hooks[event]:
+            others = [handler for handler in group.get("hooks", []) if not is_our_hook(handler)]
+            if others or not group.get("hooks"):
+                groups.append(dict(group, hooks=others) if others else group)
+        hooks[event] = groups
+        if not groups:
+            del hooks[event]
+    if not hooks:
+        settings.pop("hooks", None)
+    return settings
+
+
+def write_settings(path, settings):
+    """Replace an agent's settings after copying the old file beside it. Return the copy's path, if any."""
+    path, backup, mode = Path(os.path.realpath(path)), None, 0o600
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        mode, number = path.stat().st_mode & 0o777, 1
+        name = "{}.backup-{}".format(path.name, time.strftime("%Y-%m-%d-%H-%M-%S"))
+        backup = path.with_name(name)
+        while backup.exists():
+            number += 1
+            backup = path.with_name("{}-{}".format(name, number))
+        shutil.copy2(path, backup)
+    replace_file(path, json.dumps(settings, ensure_ascii=False, indent=2) + "\n")
+    os.chmod(path, mode)
+    return backup
+
+
+AGENT = option("--agent", choices=sorted(HOOK_AGENTS), default="claude", help="the agent. Default: claude")
+SETTINGS = option("--settings", metavar="FILE", help="a settings file to use instead of the agent's own")
+
+
+def settings_argument(args):
+    return Path(absolute(args.settings)) if args.settings else HOOK_AGENTS[args.agent].settings_path()
+
+
+@command("hook", "record a turn from an agent's hook",
+         option("agent", choices=sorted(HOOK_AGENTS), help="the agent whose hook this is"),
+         details="`install` sets this up, so you don't need to run it. It reads the hook's event as JSON from\n"
+                 "standard input and always succeeds. Problems go to hook-problems.log in the data folder.",
+         examples="swimlanes.py hook claude < event.json")
+def run_hook(args):
+    swimlane_hook(args.agent)
+
+
+@command("install", "make an agent record every turn automatically", AGENT, SETTINGS,
+         details="Adds two hooks to the agent's settings, after making a dated backup beside the file. Every\n"
+                 "other setting and hook is kept. Safe to run again, such as after moving the clone.",
+         examples="""swimlanes.py install
+swimlanes.py install --settings ~/other-profile/settings.json""")
+def run_install(args):
+    read_store()  # explains what to do if `init` hasn't been run
+    path, clone = settings_argument(args), main_clone()
+    settings = read_settings(path)
+    handler = hook_handler(args.agent, lasting_python(), clone)
+    if not hook_runs(handler):
+        raise Problem("The swimlanes.py in {} can't run hooks. Update that clone and try again. "
+                      "Nothing was changed.".format(clone))
+    wrong = [event for event in HOOK_EVENTS if our_hooks(settings, event) != [handler]]
+    if not wrong:
+        print("Already installed in {}".format(path))
+        return
+    settings = without_our_hooks(settings, wrong)
+    for event in wrong:
+        settings.setdefault("hooks", {}).setdefault(event, []).append({"hooks": [handler]})
+    backup = write_settings(path, settings)
+    print("Installed in {}".format(path))
+    if backup:
+        print("The settings from before are in {}".format(backup))
+    if os.environ.get("SWIMLANES_HOME"):
+        print("SWIMLANES_HOME is set here. A session's hooks use it only if that session has it set too.")
+    print("Every prompt you send in {} is now recorded. To check the setup, run: swimlanes.py doctor".format(
+        HOOK_AGENTS[args.agent].title))
+
+
+@command("uninstall", "stop recording an agent's turns automatically", AGENT, SETTINGS,
+         details="Removes only what `install` added, after making a dated backup. The history is kept.",
+         examples="swimlanes.py uninstall")
+def run_uninstall(args):
+    path = settings_argument(args)
+    settings = read_settings(path)
+    events = [event for event in settings.get("hooks", {}) if our_hooks(settings, event)]
+    if not events:
+        print("Not installed in {}".format(path))
+        return
+    backup = write_settings(path, without_our_hooks(settings, events))
+    print("Removed from {}\nThe settings from before are in {}".format(path, backup))
+
+
+def check_data():
+    """Yield (is it fine, what was found) about the data folder."""
+    try:
+        yield True, "The history has {} swimlane(s): {}".format(len(read_store().lanes), page_path())
+        with write_lock("doctor", quick=True):
+            pass
+        yield True, "The write lock is free"
+    except Problem as problem:
+        yield False, str(problem)
+    failed = len(list((home() / "pending").glob("*.failed")))
+    if failed:
+        yield False, "{} change(s) could not be applied: the .failed files in {}".format(failed, home() / "pending")
+    log = home() / "hook-problems.log"
+    if log.exists():
+        recent = []
+        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            with contextlib.suppress(*DAMAGE):
+                if (when(now()) - when(line.split(" ")[0])).days < 7:
+                    recent.append(line)
+        if recent:
+            yield False, "{} hook problem(s) in the last 7 days. The newest: {}. The rest: {}".format(
+                len(recent), recent[-1], log)
+
+
+def check_hooks(path):
+    """Yield (is it fine, what was found) about the hooks in a settings file."""
+    try:
+        settings = read_settings(path)
+    except Problem as problem:
+        yield False, str(problem)
+        return
+    different = {}
+    for event in HOOK_EVENTS:
+        found = our_hooks(settings, event)
+        yield len(found) == 1, "{} {} hook(s) in {}{}".format(
+            len(found), event, path, "" if len(found) == 1 else ". Run: swimlanes.py install")
+        different.update((json.dumps(handler), handler) for handler in found)
+    for handler in different.values():
+        try:
+            python, clone = handler["command"], Path(handler["args"][handler["args"].index(HOOK_LAUNCHER) + 1])
+        except DAMAGE:
+            yield False, "The hook is from another version of swimlanes.py. Run: swimlanes.py install"
+            continue
+        began = time.monotonic()
+        if not os.path.exists(python):
+            yield False, "Python is no longer at {}. Run: swimlanes.py install".format(python)
+        elif not (clone / "swimlanes.py").is_file():
+            yield False, "The clone is no longer at {}. Run install from where it is now".format(clone)
+        elif not hook_runs(handler):
+            yield False, "The hook doesn't run with {} and the clone at {}".format(python, clone)
+        else:
+            yield True, "The hook runs in {:.2f} seconds, with {} and the clone at {}".format(
+                time.monotonic() - began, python, clone)
+    if settings.get("disableAllHooks"):
+        yield False, "disableAllHooks is on in {}, so no hook runs".format(path)
+
+
+@command("doctor", "check the data, the hooks and the paths they use", AGENT, SETTINGS,
+         details="Changes nothing. Exits with code 1 if it finds a problem.",
+         examples="swimlanes.py doctor")
+def run_doctor(args):
+    problems = 0
+    for fine, message in [*check_data(), *check_hooks(settings_argument(args))]:
+        print("{:8} {}".format("ok" if fine else "PROBLEM", message))
+        problems += not fine
+    if problems:
+        raise Problem("{} problem(s) found.".format(problems))
+    print("Everything works.")
 
 
 # ---------------------------------------------------------------------------------------------

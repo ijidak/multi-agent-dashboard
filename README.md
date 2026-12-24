@@ -106,6 +106,9 @@ Python 3.9 or later. On Windows, start it with `py -3 swimlanes.py`. On macOS an
 | `done`, `reopen` | Archives a swimlane, or makes it active again |
 | `list`, `show` | Prints swimlanes, or one of them. Add `--json` for JSON |
 | `path` | Prints where the page is |
+| `install`, `uninstall` | Starts or stops [recording Claude Code automatically](#recording-claude-code-automatically) |
+| `doctor` | Checks the data, the hooks and the paths they use |
+| `hook` | What the installed hooks run. You don't need it yourself |
 
 One turn, from start to finish:
 
@@ -165,6 +168,30 @@ catch everything.
 
 **Where the data is.** `~/agent-swimlanes`, or the folder named by the `SWIMLANES_HOME` environment
 variable. To try the command without touching your real history, set that to an empty folder.
+
+### Recording Claude Code automatically
+
+```sh
+python3 swimlanes.py init
+python3 swimlanes.py install
+python3 swimlanes.py doctor
+```
+
+From then on, every prompt you send in Claude Code and every final reply is recorded, in the terminal, the
+desktop app and VS Code. Each prompt also gives Claude a short note asking it to add the goal and the work
+completed.
+
+- **Your settings are safe.** `install` changes `~/.claude/settings.json`, after copying it to
+  `settings.json.backup-<date>` beside it. Your other hooks and settings are kept. Running it again changes
+  nothing, and `uninstall` removes only what it added.
+- **Not recorded:** sub-agents, scripts such as `claude -p`, background task notices, scheduled prompts, and
+  the prompt that marks a swimlane done.
+- **It never blocks you.** If something goes wrong, the turn just isn't recorded, and `doctor` says why.
+- **Keep the clone where it is.** The hooks point to it. If you move it, run `install` again from there.
+- **Permission:** outside auto mode, Claude Code may ask before Claude runs `swimlanes.py update`. You can
+  choose not to be asked again.
+
+It needs Claude Code 2.1.139 or later.
 
 ### Running the tests
 
