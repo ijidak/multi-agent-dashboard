@@ -15,7 +15,7 @@
    including selection, links and focus, is neutral.
      --person   the human             --other    any other agent
      --claude   Claude                --waiting  waiting on you
-     --codex    Codex                                                     */
+     --codex    Codex                 --match    found by your search      */
 :root {
   color-scheme: light dark;
   --canvas: #edf0f5;
@@ -39,6 +39,8 @@
   --on-actor: #ffffff;
   --waiting: #ffd047;
   --on-waiting: #3a2b00;
+  --match: #fdebf3;
+  --match-word: #f8bfd8;
 
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
@@ -66,6 +68,8 @@
     --on-actor: #12151b;
     --waiting: #f7c948;
     --on-waiting: #2e2200;
+    --match: #35212c;
+    --match-word: #7b3357;
   }
 }
 
@@ -81,6 +85,7 @@ body {
   font: 14px/1.45 var(--sans);
   overflow: hidden;
 }
+input, select { font: inherit; color: inherit; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -128,10 +133,39 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 .keys kbd { font: 11px/18px var(--sans); min-width: 20px; padding: 0 5px; text-align: center; border-radius: 5px; background: var(--surface); color: var(--ink-2); box-shadow: var(--shadow); justify-self: start; }
 
 /* ---------------------------------------------------------------- main */
-.main { container: main / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 14px 14px 0; }
+.main { container: main / inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 14px 14px 0; }
 .bar { display: flex; align-items: center; gap: 12px; flex: none; min-height: 62px; padding: 0 6px; }
 .bar h1 { font-size: 20px; font-weight: 650; letter-spacing: -.015em; }
-.bar .summary { color: var(--ink-3); }
+.bar .summary { color: var(--ink-3); white-space: nowrap; }
+.finder { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.search { flex: 0 1 360px; min-width: 0; display: flex; align-items: center; height: 36px; padding: 0 4px 0 11px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); color: var(--ink-3); }
+.search:focus-within { outline: 2px solid var(--ink); }
+.search input { flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; outline: 0; background: none; color: var(--ink); appearance: none; }
+.search input::-webkit-search-cancel-button { display: none; }
+::placeholder { color: var(--ink-3); opacity: 1; }
+.search button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; }
+.search button:hover { background: var(--hover); color: var(--ink); }
+.search button .icon { width: 13px; height: 13px; }
+.tool { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px; border-radius: 10px; color: var(--ink-2); white-space: nowrap; }
+.tool:hover, .tool[aria-expanded="true"] { background: var(--selected); color: var(--ink); }
+.tool.up .icon { transform: scaleY(-1); }
+.chips { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 6px 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 9px 0 12px; border-radius: 14px; background: var(--selected); font-size: 13px; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .icon { width: 11px; height: 11px; }
+.chip:hover { box-shadow: inset 0 0 0 1px var(--ink-3); }
+.plainly { padding: 0 8px; height: 28px; border-radius: 8px; font-size: 13px; color: var(--ink-2); }
+.plainly:hover { background: var(--selected); color: var(--ink); }
+
+/* ---------------------------------------------------------------- filter panel */
+.filters { position: absolute; z-index: 5; top: 56px; right: 14px; width: min(660px, calc(100% - 14px)); max-height: calc(100% - 70px); display: flex; flex-direction: column; box-shadow: 0 12px 36px rgb(0 0 0 / .2), var(--shadow); }
+.filters .groups { min-height: 0; overflow-y: auto; padding: 18px 20px 20px; display: grid; gap: 20px; }
+.filters fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.filters legend { padding: 0 0 10px; font-weight: 650; }
+.filters .ask { display: grid; gap: 4px; min-width: 0; font-size: 12.5px; color: var(--ink-3); }
+.filters :is(input, select) { width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--guide); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.filters .range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.filters .foot { flex: none; display: flex; justify-content: space-between; padding: 10px 12px; border-top: 1px solid var(--line); }
 .notice { flex: none; margin: 0 0 10px; padding: 9px 14px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); color: var(--ink-2); }
 .card { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); }
 .list { flex: 1 1 0; min-height: 96px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
@@ -154,6 +188,9 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 .row.child:hover { background: var(--hover); }
 .list .row[aria-selected="true"] { background: var(--selected); --ink-3: var(--ink-2); }
 .row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 6px; }
+.row.found { background: var(--match); }
+.row.found:hover { background: color-mix(in srgb, var(--match) 82%, var(--match-word)); --ink-3: var(--ink-2); }
+mark { border-radius: 3px; background: var(--match-word); color: var(--ink); }
 /* Each level steps in by 5 pixels, drawn as a quiet staircase. */
 .row.child::before {
   content: ""; position: absolute; inset: 0 auto -1px 0; width: calc(8px + var(--indent));
@@ -176,6 +213,8 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 .row[aria-selected="true"] :is(.goal, .name) { color: var(--ink); }
 .child:not(.waits) .goal { grid-column: goal-start / turn-end; }
 .waits .goal, .waits .name { font-weight: 650; color: var(--ink); }
+.finding .row:not(.found) :is(.goal, .name) { color: var(--ink-3); }
+.found .goal { color: var(--ink); }
 .turn { grid-area: turn; font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turn .agent, .turn .finished { padding-left: 10px; }
 .turn .agent { color: var(--actor); font-weight: 550; }
@@ -205,13 +244,14 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 .empty h2 { font-size: 18px; font-weight: 650; color: var(--ink); margin-bottom: 8px; }
 .empty p { max-width: 54ch; text-wrap: pretty; }
 .empty p + p { margin-top: 10px; }
+.empty .act { margin-top: 18px; height: 34px; padding: 0 14px; font-size: 13.5px; color: var(--ink); background: var(--selected); }
 .empty b { color: var(--ink); font-weight: 600; }
 
 /* ---------------------------------------------------------------- reading pane */
 .split { flex: none; height: 12px; display: grid; place-items: center; cursor: row-resize; touch-action: none; border-radius: 6px; }
 .split::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--guide); }
 .split:hover::before, .split:focus-visible::before { background: var(--ink-3); }
-.pane { flex: none; height: var(--pane, 54%); min-height: 150px; max-height: calc(100% - 190px); display: flex; flex-direction: column; overflow: hidden; }
+.pane { flex: 0 1 auto; height: var(--pane, 54%); min-height: 150px; max-height: calc(100% - 190px); display: flex; flex-direction: column; overflow: hidden; }
 .head { flex: none; display: flex; align-items: flex-start; gap: 14px; padding: 16px 12px 14px 20px; border-bottom: 1px solid var(--line); box-shadow: inset 0 3px var(--actor); }
 .head .avatar { --size: 34px; margin-top: 1px; }
 .head .what { flex: 1; min-width: 0; }
@@ -269,6 +309,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- narrower windows */
 @container main (max-width: 940px) {
+  .sort .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .list .act { width: 32px; padding: 0; }
   .list .act .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .list .act.said { width: auto; padding: 0 8px; background: var(--surface); position: relative; z-index: 1; }
@@ -279,6 +320,11 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .facts > div { grid-template-columns: 92px minmax(0, 1fr); }
 }
 @container main (max-width: 760px) {
+  .bar { flex-wrap: wrap; gap: 4px 12px; padding-bottom: 10px; }
+  .bar h1, .bar .summary, .bar .pill { margin-top: 10px; }
+  .finder { flex: 1 0 100%; }
+  .search { flex: 1; }
+  .filters { top: 88px; max-height: calc(100% - 102px); }
   .row, .row.child {
     --indent: min(calc(var(--depth) * 5px), 30cqw);
     grid-template: "chev who date done copy" 24px "chev goal turn done copy" minmax(22px, auto) /
@@ -297,6 +343,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .head { padding: 14px 8px 12px 16px; }
 }
 @container main (max-width: 520px) {
+  .filters fieldset { grid-template-columns: minmax(0, 1fr); }
   .row.child { grid-template-columns: calc(34px + var(--indent)) minmax(0, 1fr) auto 0 32px; }
   .row:not(.child), .row.child.waits {
     grid-template-areas: "chev who date done copy" "chev goal goal done copy" "chev turn turn done copy";
@@ -322,12 +369,14 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .main { padding: 0 8px 8px; }
   .bar { min-height: 40px; padding-bottom: 8px; }
   .bar h1 { display: none; }
+  .bar .summary, .bar .pill { margin-top: 0; }
+  .filters { top: 72px; right: 8px; width: calc(100% - 16px); max-height: calc(100% - 80px); }
   .split { height: 14px; }
   .pane { --pane: 62%; }
 }
 @media (max-height: 640px) and (min-width: 761px) { .keys { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-@media (forced-colors: active) { .avatar, .pill { border: 1px solid; } .row[aria-selected="true"] { outline: 2px solid; outline-offset: -2px; } }
+@media (forced-colors: active) { .avatar, .pill { border: 1px solid; } .row[aria-selected="true"] { outline: 2px solid; outline-offset: -2px; } .row.found .goal { text-decoration: underline; } }
 </style>
 </head>
 <body>
@@ -343,6 +392,9 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 3.200A1.6 1.6 0 0 0 9 2H3.600A1.6 1.6 0 0 0 2 3.600V9a1.6 1.6 0 0 0 1.2 1.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="m2.8 8.5 3.4 3.4 7-7.5"/></symbol>
   <symbol id="i-finish" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="m5.3 8.2 1.9 1.9 3.5-3.9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.5 3.5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2 4h12M4.500 8h7M6.500 12h3"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 16 16"><path d="M4.500 2.500v11M2 11l2.500 2.500L7 11M9.500 4H14M9.500 8H13M9.500 12h2"/></symbol>
   <symbol id="i-close" viewBox="0 0 16 16"><path d="m3.5 3.5 9 9M12.5 3.500l-9 9"/></symbol>
 </svg>
 
@@ -360,6 +412,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
       <kbd>&larr; &rarr;</kbd><span>Collapse, expand</span>
       <kbd>Enter</kbd><span>Open</span>
       <kbd>Esc</kbd><span>Close</span>
+      <kbd>/</kbd><span>Search</span>
     </div>
   </div>
 </nav>
@@ -369,7 +422,18 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
     <h1 id="title">Active</h1>
     <span class="summary" id="summary"></span>
     <span class="pill" id="waiting" hidden></span>
+    <div class="finder" id="finder" role="search">
+      <div class="search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="query" type="search" placeholder="Search, or goal:some words" aria-label="Search swimlanes. Start with goal: to search only goals." autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="clear-query" type="button" title="Clear the search" aria-label="Clear the search" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <button class="tool" id="filter" type="button" aria-expanded="false" aria-controls="filters"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>Filter</button>
+      <button class="tool sort" id="sort" type="button" title="Sort by date"><svg class="icon" aria-hidden="true"><use href="#i-sort"/></svg><span class="label"><span class="sr">Sort by date: </span><span id="order">Newest first</span></span></button>
+    </div>
   </header>
+  <section class="card filters" id="filters" role="dialog" aria-label="Filter" hidden></section>
+  <div class="chips" id="chips" role="group" aria-label="Active filters" hidden></div>
   <p class="notice" id="notice" role="status" hidden></p>
   <div class="card list" id="list"></div>
   <div class="split" id="split" role="separator" aria-orientation="horizontal" aria-label="Resize the reading pane" tabindex="0" hidden></div>
@@ -423,6 +487,7 @@ const Model = (() => {
   }
 
   const newestFirst = lanes => lanes.slice().sort((a, b) => b.started - a.started || (a.name < b.name ? 1 : -1));
+  const oldestFirst = lanes => newestFirst(lanes).reverse();
 
   /** The tree is worked out the first time a swimlane needs it. A node whose parent is missing, or
       that is caught in a loop, hangs from the root so it can't disappear. */
@@ -495,6 +560,192 @@ const Model = (() => {
     return name === "claude" || name === "codex" ? name : "other";
   }
   const waitsOnPerson = (lane, userName) => !lane.done && lane.newest.actor === userName;
+
+  /* ---------- search ---------- */
+
+  /** Capital letters and accents make no difference. */
+  function fold(value) {
+    const plain = text(value);
+    return (/[^\x00-\x7f]/.test(plain) ? plain.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC") : plain).toLowerCase();
+  }
+  /** Names start with a date and time, which search leaves out. */
+  const NAME_DATE = /^\d{4}(?:-\d\d){5}-(?=.)/;
+  const undated = name => text(name).replace(NAME_DATE, "");
+
+  /** Words, and "words in quotes" kept together. A quote that isn't closed yet runs to the end. */
+  const termsOf = value => Array.from(text(value).matchAll(/"([^"]*)"?|[^\s"]+/g), match => fold(match[1] ?? match[0]).trim()).filter(Boolean);
+
+  function readQuery(query) {
+    const goal = /^\s*goal:(.*)$/is.exec(text(query));
+    return { field: goal ? "goal" : "all", terms: termsOf(goal ? goal[1] : query).map(undated) };
+  }
+
+  const cache = new WeakMap();
+  function remember(node, key, work) {
+    let known = cache.get(node);
+    if (!known) cache.set(node, known = {});
+    return known[key] ??= work();
+  }
+  const foldedGoal = node => remember(node, "goal", () => fold(node.goal));
+
+  /** Everything search looks at in a node. `own` is the node's own data. `linked` names other nodes:
+      its parent and its swimlane's root. */
+  function searchText(lane, node) {
+    return remember(node, "search", () => {
+      const own = [node.goal, node.promptOrInstructions, undated(node.name), node.actor, ...list(node.workCompleted), node.startDirectory,
+        ...list(node.directoriesTouched), ...list(node.repositoriesTouched),
+        ...list(node.commits).flatMap(item => [item.hash, item.repo, item.branch, item.pr]),
+        ...list(node.prs).flatMap(item => [item.url, item.repo, item.branch])];
+      const linked = [], names = treeOf(lane).byName, swimlane = node.swimlaneName || lane.name;
+      (names.has(node.parent) ? linked : own).push(undated(node.parent));
+      (names.has(swimlane) ? linked : own).push(undated(swimlane));
+      return { own: fold(own.map(text).join("\n")), linked: fold(linked.join("\n")) };
+    });
+  }
+
+  /** Every word has to be somewhere in the node, and at least one in its own data. Without that, a word
+      in a goal would also find all the nodes that only name that goal's node as their parent or swimlane.
+      The node they name is found instead, so the same swimlanes are listed either way. */
+  function matchesSearch(lane, node, { field, terms }) {
+    if (field === "goal") return terms.every(term => foldedGoal(node).includes(term));
+    const { own, linked } = searchText(lane, node);
+    let mine = false;
+    for (const term of terms) {
+      if (own.includes(term)) mine = true;
+      else if (!linked.includes(term)) return false;
+    }
+    return mine || !terms.length;
+  }
+
+  /** Where the words are in a piece of text, as [start, end] pairs that don't overlap. */
+  function rangesOf(value, terms) {
+    const source = text(value), at = [];
+    let folded = "";
+    if (/[^\x00-\x7f]/.test(source)) {
+      let i = 0;
+      for (const char of source) {
+        const part = fold(char);
+        for (let n = 0; n < part.length; n++) at.push(i);
+        folded += part;
+        i += char.length;
+      }
+      at.push(i);
+    } else folded = source.toLowerCase();
+    const place = i => at.length ? at[i] : i, from = (NAME_DATE.exec(folded) || [""])[0].length, found = [];
+    for (const term of terms) {
+      for (let i = folded.indexOf(term, from); i !== -1; i = folded.indexOf(term, i + term.length)) found.push([place(i), place(i + term.length)]);
+    }
+    const joined = [];
+    for (const [start, end] of found.sort((a, b) => a[0] - b[0])) {
+      const last = joined[joined.length - 1];
+      if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+      else joined.push([start, end]);
+    }
+    return joined;
+  }
+
+  /* ---------- filters ----------
+     One for every structured field on a node. The value of a "pick" is a string, of a "text" is what was
+     typed, and of a "range" is { from, to } with days as yyyy-mm-dd. */
+
+  const FILTERS = [
+    { id: "actor", label: "Actor", group: "Work", type: "pick", values: node => [node.actor] },
+    { id: "timestamp", label: "Date", group: "Work", type: "range" },
+    { id: "goal", label: "Goal", group: "Work", type: "text" },
+    { id: "promptOrInstructions", label: "Prompt or instructions", group: "Work", type: "text" },
+    { id: "workCompleted", label: "Work completed", group: "Work", type: "text" },
+    { id: "startDirectory", label: "Start directory", group: "Work", type: "pick", values: node => [node.startDirectory] },
+    { id: "directory", label: "Directory touched", group: "Work", type: "pick", values: node => list(node.directoriesTouched) },
+    { id: "repository", label: "Repository", group: "Work", type: "pick",
+      values: node => [...list(node.repositoriesTouched), ...list(node.commits).map(item => item.repo), ...list(node.prs).map(item => item.repo)] },
+    { id: "branch", label: "Branch", group: "Commits and PRs", type: "pick", values: node => [...list(node.commits), ...list(node.prs)].map(item => item.branch) },
+    { id: "pr", label: "PR address", group: "Commits and PRs", type: "text" },
+    { id: "hash", label: "Commit hash", group: "Commits and PRs", type: "text" },
+    { id: "pushed", label: "Commit pushed", group: "Commits and PRs", type: "pick", choices: [["yes", "Yes"], ["no", "Not yet"]] },
+    { id: "prCreated", label: "PR created", group: "Commits and PRs", type: "range" },
+    { id: "merged", label: "PR merged", group: "Commits and PRs", type: "pick", choices: [["yes", "Yes"], ["no", "Not yet"]] },
+    { id: "swimlaneName", label: "Swimlane name", group: "Names", type: "text" },
+    { id: "name", label: "Node name", group: "Names", type: "text" },
+    { id: "parent", label: "Parent name", group: "Names", type: "text" },
+  ];
+
+  /** What each picker offers: [value, label] pairs, worked out from the data. */
+  function filterChoices(lanes) {
+    const picks = FILTERS.filter(filter => filter.values), found = new Map(picks.map(filter => [filter.id, new Set()]));
+    for (const lane of lanes) for (const node of lane.nodes) for (const filter of picks) {
+      for (const value of filter.values(node)) if (text(value)) found.get(filter.id).add(text(value));
+    }
+    return Object.fromEntries(FILTERS.filter(filter => filter.type === "pick").map(filter => [filter.id, filter.choices ||
+      [...found.get(filter.id)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(value => [value, value])]));
+  }
+
+  const isSet = value => value && typeof value === "object" ? Boolean(value.from || value.to) : Boolean(text(value).trim());
+  const activeFilters = filters => FILTERS.filter(filter => isSet(filters[filter.id]));
+
+  /** A day as the person's clock has it, so a range includes all of its first and last days. */
+  function dayStart(value, add = 0) {
+    const match = /^(\d+)-(\d\d)-(\d\d)$/.exec(text(value));
+    return match ? new Date(+match[1], match[2] - 1, +match[3] + add).getTime() : NaN;
+  }
+  function inRange(value, { from, to }) {
+    const onlyDay = dayStart(value), time = Number.isNaN(onlyDay) ? Date.parse(value) : onlyDay;
+    return !Number.isNaN(time) && !(from && time < dayStart(from)) && !(to && time >= dayStart(to, 1));
+  }
+
+  /** Returns a test for one node. Filters about a commit or a PR have to agree on the same one, so
+      "branch main" with "not pushed" finds a commit on main that isn't pushed. */
+  function filterTest(filters) {
+    const on = new Set(activeFilters(filters).map(filter => filter.id)), terms = {}, tests = [];
+    for (const { id, type } of FILTERS) if (type === "text" && on.has(id)) terms[id] = termsOf(filters[id]);
+    const has = (id, folded) => !terms[id] || terms[id].every(term => folded.includes(term));
+    const is = (id, value) => !on.has(id) || value === filters[id];
+    const says = (id, value) => !on.has(id) || value === (filters[id] === "yes");
+
+    for (const id of ["goal", "promptOrInstructions", "workCompleted", "name", "parent"]) {
+      if (terms[id]) tests.push((lane, node) => has(id, remember(node, id, () => fold(Array.isArray(node[id]) ? list(node[id]).join("\n") : node[id]))));
+    }
+    if (terms.swimlaneName) tests.push((lane, node) => has("swimlaneName", fold(node.swimlaneName || lane.name)));
+    if (on.has("actor")) tests.push((lane, node) => is("actor", node.actor));
+    if (on.has("startDirectory")) tests.push((lane, node) => is("startDirectory", node.startDirectory));
+    if (on.has("directory")) tests.push((lane, node) => list(node.directoriesTouched).includes(filters.directory));
+    if (on.has("timestamp")) tests.push((lane, node) => inRange(node.timestamp, filters.timestamp));
+
+    const shared = (item, address) => is("repository", item.repo) && is("branch", item.branch) && has("pr", fold(address));
+    const commit = item => shared(item, item.pr) && has("hash", fold(item.hash)) && says("pushed", item.pushedToOrigin);
+    const pr = item => shared(item, item.url) && says("merged", item.merged) && (!on.has("prCreated") || inRange(item.dateCreated, filters.prCreated));
+    const aboutCommit = on.has("hash") || on.has("pushed"), aboutPr = on.has("merged") || on.has("prCreated");
+    if (aboutCommit) tests.push((lane, node) => list(node.commits).some(commit));
+    if (aboutPr) tests.push((lane, node) => list(node.prs).some(pr));
+    if (!aboutCommit && !aboutPr) {
+      const either = node => list(node.commits).some(commit) || list(node.prs).some(pr);
+      if (on.has("branch") || on.has("pr")) tests.push((lane, node) => either(node));
+      else if (on.has("repository")) tests.push((lane, node) => list(node.repositoriesTouched).includes(filters.repository) || either(node));
+    }
+    return (lane, node) => tests.every(test => test(lane, node));
+  }
+
+  /** The swimlanes with at least one matching node, each with the set of nodes that match. */
+  function findMatches(lanes, search, filters = {}) {
+    const passes = filterTest(filters), found = new Map();
+    for (const lane of lanes) {
+      const nodes = lane.nodes.filter(node => passes(lane, node) && matchesSearch(lane, node, search));
+      if (nodes.length) found.set(lane, new Set(nodes));
+    }
+    return found;
+  }
+
+  /** The keys to expand so that every match is on show. */
+  function waysTo(matches) {
+    const keys = new Set();
+    for (const [lane, nodes] of matches) for (const node of nodes) {
+      for (let above = parentOf(lane, node); above; above = parentOf(lane, above)) {
+        const key = keyOf(lane, above);
+        if (keys.has(key)) break;
+        keys.add(key);
+      }
+    }
+    return keys;
+  }
 
   /* ---------- what the copy buttons copy ---------- */
 
@@ -712,8 +963,9 @@ Then confirm that it is marked done. Don't start any other work.
     return out;
   }
 
-  return { text, list, readSettings, readLanes, newestFirst, childrenOf, parentOf, hasChildren, descendantsOf, treeOf, keyOf,
-    rowsOf, kindOf, waitsOnPerson, codeBlock, nodeMarkdown, donePrompt, safeUrl, parseBlocks, parseInline };
+  return { text, list, readSettings, readLanes, newestFirst, oldestFirst, childrenOf, parentOf, hasChildren, descendantsOf, treeOf, keyOf,
+    rowsOf, kindOf, waitsOnPerson, codeBlock, nodeMarkdown, donePrompt, safeUrl, parseBlocks, parseInline,
+    readQuery, searchText, matchesSearch, rangesOf, FILTERS, filterChoices, activeFilters, findMatches, waysTo };
 })();
 </script>
 
@@ -736,7 +988,13 @@ Then confirm that it is marked done. Don't start any other work.
     rows: [],             // what the list shows, in order: { lane, node, depth, key }
     current: null,        // key of the row the keyboard is on
     open: null,           // key of the node in the reading pane
+    reading: null,        // that node: { lane, node }
     plain: false,         // show the prompt exactly as stored
+    oldestFirst: false,
+    search: Model.readQuery(""),
+    filters: {},          // what each filter is set to, by its id
+    matches: null,        // swimlane -> its matching nodes, or null when nothing is searched or filtered
+    before: null,         // what was expanded, and where the list was, before the search
   };
 
   /* ---------- building elements ---------- */
@@ -820,10 +1078,40 @@ Then confirm that it is marked done. Don't start any other work.
 
   const folder = () => FOLDERS.find(item => item.id === state.folder);
   const rowAt = key => state.rows.findIndex(row => row.key === key);
-  const rowElement = index => $("list").children[index];
 
-  /** The swimlanes on show, in order. Sorting, filters and search belong here. */
-  const shownLanes = () => Model.newestFirst(lanes.filter(folder().holds));
+  /** The swimlanes on show, in order. */
+  function shownLanes() {
+    const held = lanes.filter(lane => folder().holds(lane) && (!state.matches || state.matches.has(lane)));
+    return state.oldestFirst ? Model.oldestFirst(held) : Model.newestFirst(held);
+  }
+
+  /* A search can match thousands of nodes, so the list draws its first rows and adds more as you scroll
+     or move to them. The rows on the page are always the first ones in state.rows. */
+  const FULL = 500, QUICK = 60;
+  const drawn = () => state.rows.length ? $("list").children.length : 0;
+  function drawTo(end) {
+    const more = state.rows.slice(drawn(), end);
+    if (more.length) $("list").append(...more.map(makeRow));
+  }
+  function rowElement(index) {
+    if (index >= drawn()) drawTo(index + 1);
+    return $("list").children[index];
+  }
+  $("list").addEventListener("scroll", () => {
+    const box = $("list");
+    if (drawn() < state.rows.length && box.scrollTop + box.clientHeight * 2 > box.scrollHeight - 600) drawTo(drawn() + 200);
+  }, { passive: true });
+
+  /** Text as a list of strings and marked words. */
+  function marked(value) {
+    const parts = [];
+    let from = 0;
+    for (const [start, end] of Model.rangesOf(value, state.search.terms)) {
+      parts.push(value.slice(from, start), el("mark", {}, value.slice(start, end)));
+      from = end;
+    }
+    return [...parts, value.slice(from)].filter(part => part !== "");
+  }
 
   function turnCell(lane, node) {
     const isRoot = node === lane.root, waits = Model.waitsOnPerson(lane, userName);
@@ -838,17 +1126,18 @@ Then confirm that it is marked done. Don't start any other work.
     const isRoot = node === lane.root, parent = Model.hasChildren(lane, node), open = parent && state.expanded.has(key);
     const actor = text(node.actor) || "Unknown", goal = text(node.goal) || text(node.name) || "No goal yet";
     const waits = Model.waitsOnPerson(lane, userName) && (isRoot || node === lane.newest);
+    const found = Boolean(state.matches?.get(lane)?.has(node));
     const row = el("div", {
-      class: "row" + (depth ? " child" : "") + (waits ? " waits" : ""), role: "row", tabindex: "-1", style: `--depth:${depth}`,
+      class: "row" + (depth ? " child" : "") + (waits ? " waits" : "") + (found ? " found" : ""), role: "row", tabindex: "-1", style: `--depth:${depth}`,
       "aria-level": depth + 1, "aria-expanded": parent ? String(open) : null, "aria-selected": String(key === state.open),
     },
       el("span", { class: "chev", role: "gridcell" }, parent && el("button", {
         class: "twist", type: "button", tabindex: "-1", "data-act": "toggle", "aria-label": "Show or hide what came next",
         title: "Expand or collapse. Shift-click for everything beneath.",
       }, icon("chevron")) || ""),
-      el("span", { class: "who", role: "gridcell", title: actor }, avatar(kind(actor)), el("span", { class: "name" }, actor),
+      el("span", { class: "who", role: "gridcell", title: actor }, found ? el("span", { class: "sr" }, "Match. ") : null, avatar(kind(actor)), el("span", { class: "name" }, actor),
         isRoot && lane.nodes.length > 1 ? el("span", { class: "turns", title: count(lane.nodes.length, "node") }, String(lane.nodes.length)) : null),
-      el("span", { class: "goal", role: "gridcell", title: goal }, goal),
+      el("span", { class: "goal", role: "gridcell", title: goal }, ...(found ? marked(goal) : [goal])),
       turnCell(lane, node),
       isRoot && !lane.done ? el("span", { class: "done", role: "gridcell" }, copyButton("Copy Done Prompt", "finish", "copy-done")) : null,
       el("time", { class: "date", role: "gridcell", datetime: text(node.timestamp), title: when(node.timestamp, true) }, when(node.timestamp)),
@@ -856,17 +1145,22 @@ Then confirm that it is marked done. Don't start any other work.
     return row;
   }
 
-  function renderList() {
+  function renderList(first = FULL) {
     const shown = shownLanes(), box = $("list");
+    box.classList.toggle("finding", Boolean(state.matches));
     box.classList.toggle("archived", state.folder === "archived");
     state.rows = shown.flatMap(lane => Model.rowsOf(lane, state.expanded));
     if (shown.length) {
       box.setAttribute("role", "treegrid");
       box.setAttribute("aria-label", folder().label + " swimlanes");
-      const all = document.createDocumentFragment();
-      for (const row of state.rows) all.append(makeRow(row));
-      box.replaceChildren(all);
-      if (rowAt(state.current) < 0) state.current = state.rows[0].key;
+      box.replaceChildren();
+      drawTo(first);
+      if (rowAt(state.current) < 0) {
+        // Its swimlane may still be here, with that node folded away.
+        const lane = text(state.current).split("\n")[0];
+        state.current = (state.rows.find(row => row.lane.name === lane) || state.rows[0]).key;
+      }
+      if (rowAt(state.current) >= drawn()) state.current = state.rows[0].key; // too far down to draw everything above it
       markCurrent(true);
     } else {
       box.removeAttribute("role");
@@ -910,7 +1204,7 @@ Then confirm that it is marked done. Don't start any other work.
     let end = index + 1;
     while (end < state.rows.length && state.rows[end].depth > depth) end += 1;
     const hidCurrent = rowAt(state.current) > index && rowAt(state.current) < end;
-    for (let i = end - 1; i > index; i--) rowElement(i).remove();
+    for (let i = Math.min(end, drawn()) - 1; i > index; i--) rowElement(i).remove();
     const below = Model.rowsOf(lane, state.expanded, node, depth).slice(1);
     state.rows.splice(index + 1, end - index - 1, ...below);
     row.after(...below.map(makeRow));
@@ -923,12 +1217,13 @@ Then confirm that it is marked done. Don't start any other work.
       class: "folder", type: "button", "data-folder": item.id, "aria-current": item.id === state.folder ? "page" : null,
     }, icon(item.id === "active" ? "active" : "done"), el("span", {}, item.label),
       el("span", { class: "count" }, lanes.filter(item.holds).length.toLocaleString()))));
-    const waiting = shown.filter(lane => Model.waitsOnPerson(lane, userName)).length;
+    const held = lanes.filter(folder().holds), waits = lane => Model.waitsOnPerson(lane, userName);
+    const waiting = shown.filter(waits).length, allWaiting = held.filter(waits).length;
     $("title").textContent = folder().label;
-    $("summary").textContent = shown.length ? count(shown.length, "swimlane") : "";
+    $("summary").textContent = !held.length ? "" : state.matches ? `${shown.length.toLocaleString()} of ${count(held.length, "swimlane")}` : count(shown.length, "swimlane");
     $("waiting").hidden = !waiting;
     $("waiting").textContent = `${waiting.toLocaleString()} waiting on you`;
-    document.title = (waiting ? `(${waiting}) ` : "") + folder().label + " \u00b7 Swimlanes";
+    document.title = (allWaiting ? `(${allWaiting}) ` : "") + folder().label + " \u00b7 Swimlanes";
   }
 
   function emptyMessage() {
@@ -945,6 +1240,12 @@ Then confirm that it is marked done. Don't start any other work.
     });
     const says = (title, ...lines) => el("div", { class: "empty" }, art, el("h2", {}, title), ...lines);
     const bold = value => el("b", {}, value);
+    if (state.matches && lanes.some(folder().holds)) {
+      const searched = state.search.terms.length > 0, filtered = Model.activeFilters(state.filters).length;
+      const what = [searched ? `\u201c${$("query").value.trim()}\u201d` : "", filtered ? count(filtered, "filter") : ""].filter(Boolean).join(" with ");
+      return says("No matches in " + folder().label, el("p", {}, "No swimlane here matches ", bold(what), "."),
+        el("button", { class: "act", type: "button", onclick: clearAll }, searched && filtered ? "Clear the search and filters" : searched ? "Clear the search" : "Clear the filters"));
+    }
     if (state.folder === "archived") {
       return says("Nothing archived yet", el("p", {}, "When a swimlane is finished, click ", bold("Copy Done Prompt"),
         " on its row and paste it into your agent. The agent marks it done, and it moves here."));
@@ -959,7 +1260,8 @@ Then confirm that it is marked done. Don't start any other work.
     const you = userName === "User" ? "You" : userName + " (you)";
     $("legend").replaceChildren(
       ...[["person", you], ["claude", "Claude"], ["codex", "Codex"], ["other", "Other agents"]].map(([which, label]) => el("li", {}, avatar(which), label)),
-      el("li", {}, el("span", { class: "pill" }, "Waiting on you")));
+      el("li", {}, el("span", { class: "pill" }, "Waiting on you")),
+      el("li", { id: "match-key", hidden: true }, el("mark", {}, "\u00a0Found\u00a0"), "Matches your search"));
     if (unreadable) {
       $("notice").hidden = false;
       $("notice").textContent = `${count(unreadable, "swimlane")} couldn\u2019t be read and ${unreadable === 1 ? "isn\u2019t" : "aren\u2019t"} shown. The rest are fine.`;
@@ -1003,7 +1305,8 @@ Then confirm that it is marked done. Don't start any other work.
   const yesNo = (value, yes, no) => value === true ? yes : value === false ? no : "Unknown";
   function record(id, facts) {
     return el("div", { class: "record" }, el("div", { class: "id" }, id),
-      el("dl", {}, ...facts.map(([name, value]) => el("div", {}, el("dt", {}, name), el("dd", {}, value || "Unknown")))));
+      el("dl", {}, ...facts.map(([name, value]) => el("div", {}, el("dt", {}, name),
+        el("dd", { class: ["Repository", "Branch", "PR"].includes(name) && value ? "words" : null }, value || "Unknown")))));
   }
   function promptField(node) {
     const mine = kind(node.actor) === "person", value = text(node.promptOrInstructions);
@@ -1013,14 +1316,28 @@ Then confirm that it is marked done. Don't start any other work.
       button.textContent = state.plain ? "Show formatted" : "Show as plain text";
       body.replaceChildren(state.plain ? el("pre", { class: "plain" }, value) : el("div", { class: "text" }, ...blockElements(Model.parseBlocks(value))));
     };
-    button.addEventListener("click", () => { state.plain = !state.plain; fill(); });
+    button.addEventListener("click", () => { state.plain = !state.plain; fill(); markWords(body); });
     fill();
     return el("section", { class: "field" }, el("div", { class: "field-top" },
       el("h3", {}, mine ? "Instructions" : "Prompt"), value ? button : null), value ? body : el("p", { class: "none" }, "None"));
   }
 
+  /** Mark the words that were searched for. Dates and labels aren't searched, so they aren't marked. */
+  function markWords(root) {
+    if (!state.search.terms.length) return;
+    const where = state.search.field === "goal" ? "h2" : "h2, .worked, .text, .plain, .id, .words, .facts .path:not(.none)";
+    for (const part of root.querySelectorAll(where)) {
+      const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT), found = [];
+      while (walk.nextNode()) found.push(walk.currentNode);
+      for (const node of found) {
+        const parts = marked(node.data);
+        if (parts.length > 1 || typeof parts[0] === "object") node.replaceWith(...parts);
+      }
+    }
+  }
+
   function renderPane() {
-    const pane = $("pane"), found = state.rows[rowAt(state.open)];
+    const pane = $("pane"), found = state.reading;
     pane.hidden = $("split").hidden = !found;
     if (!found) { pane.replaceChildren(); return; }
     const { lane, node } = found, isRoot = node === lane.root, parent = Model.parentOf(lane, node);
@@ -1040,7 +1357,7 @@ Then confirm that it is marked done. Don't start any other work.
     if (prs.length) section(count(prs.length, "PR"), el("div", { class: "records" }, ...prs.map(item => record(urlElement(item.url), [
       ["Repository", text(item.repo)], ["Branch", text(item.branch)], ["Merged", yesNo(item.merged, "Yes", "Not yet")], ["Created", item.dateCreated ? when(item.dateCreated) : ""]]))));
 
-    fact("Actor", actor);
+    fact("Actor", el("dd", { class: "words" }, actor));
     fact("Timestamp", when(node.timestamp, true), el("dd", { class: "path none" }, text(node.timestamp)));
     if (!work.length) fact("Work completed");
     fact("Start directory", ...paths([node.startDirectory].filter(Boolean)));
@@ -1066,12 +1383,14 @@ Then confirm that it is marked done. Don't start any other work.
           el("div", { class: "sub" }, el("b", {}, actor), when(node.timestamp), waits ? el("span", { class: "pill" }, "Waiting on you") : null)),
         tools, el("button", { class: "x", type: "button", "aria-label": "Close the reading pane", title: "Close (Esc)", onclick: closePane }, icon("close"))),
       el("div", { class: "fields", tabindex: "0", role: "group", "aria-label": "Fields" }, el("div", { class: "story" }, ...story), el("dl", { class: "facts" }, ...facts)));
+    markWords(pane);
   }
 
   function openPane(key) {
     const before = rowElement(rowAt(state.open));
     if (before && state.open) before.setAttribute("aria-selected", "false");
     state.open = key;
+    state.reading = state.rows[rowAt(key)] || null;
     renderPane();
     const row = rowElement(rowAt(key));
     if (row) { row.setAttribute("aria-selected", "true"); row.scrollIntoView({ block: "nearest" }); }
@@ -1081,7 +1400,7 @@ Then confirm that it is marked done. Don't start any other work.
     if (!key) return;
     const row = rowElement(rowAt(key));
     if (row) row.setAttribute("aria-selected", "false");
-    state.open = null;
+    state.open = state.reading = null;
     renderPane();
     setCurrent(state.current);
   }
@@ -1093,6 +1412,146 @@ Then confirm that it is marked done. Don't start any other work.
     const key = Model.keyOf(lane, node);
     setCurrent(key);
     openPane(key);
+  }
+
+  /* ---------- search, filters and sorting ---------- */
+
+  let typing = 0, filling = 0;
+
+  /** Work out what matches in the open folder, then draw the list again. */
+  function refresh(first = FULL) {
+    clearTimeout(typing);
+    clearTimeout(filling);
+    state.search = Model.readQuery($("query").value);
+    const box = $("list"), filtered = Model.activeFilters(state.filters).length > 0, was = state.before;
+    if (state.search.terms.length || filtered) {
+      if (!was) state.before = { expanded: state.expanded, top: box.scrollTop, drawn: drawn() };
+      state.matches = Model.findMatches(lanes.filter(folder().holds), state.search, state.filters);
+      state.expanded = Model.waysTo(state.matches);
+    } else {
+      if (was) state.expanded = was.expanded;
+      state.matches = state.before = null;
+    }
+    if (state.reading && !shownLanes().includes(state.reading.lane)) state.open = state.reading = null;
+    renderList(!state.matches && was ? Math.max(first, was.drawn) : first);
+    box.scrollTop = !state.matches && was ? was.top : 0;
+    if (first < FULL) filling = setTimeout(() => drawTo(FULL), 250);
+
+    const fields = $("pane").querySelector(".fields"), top = fields ? fields.scrollTop : 0;
+    renderPane();
+    if (state.open && fields) $("pane").querySelector(".fields").scrollTop = top;
+    renderChips();
+    $("clear-query").hidden = !$("query").value;
+    $("match-key").hidden = !state.matches;
+    $("live").textContent = state.matches ? count(state.matches.size, "swimlane") + (state.matches.size === 1 ? " matches." : " match.") : "";
+  }
+  /** Wait for a short pause in typing, so letters always appear at once. */
+  function refreshSoon() {
+    clearTimeout(typing);
+    clearTimeout(filling);
+    typing = setTimeout(refresh, 120, QUICK);
+  }
+  function clearAll() {
+    $("query").value = "";
+    state.filters = {};
+    showFilterValues();
+    refresh();
+    $("query").focus();
+  }
+
+  /** Prepare the text to search while the person starts typing, a few milliseconds at a time. */
+  function prepare(from = 0) {
+    const stop = performance.now() + 8;
+    let i = from;
+    for (; i < lanes.length && performance.now() < stop; i++) for (const node of lanes[i].nodes) Model.searchText(lanes[i], node);
+    if (i < lanes.length) setTimeout(prepare, 0, i);
+  }
+  $("query").addEventListener("focus", () => prepare(), { once: true });
+  $("query").addEventListener("input", () => { $("clear-query").hidden = !$("query").value; refreshSoon(); });
+  $("query").addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") refresh();
+    else if (event.key === "ArrowDown") {
+      refresh();
+      if (state.rows.length) setCurrent(state.rows[0].key);
+    } else if (event.key === "Escape" && $("query").value) {
+      $("query").value = "";
+      refresh();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  $("clear-query").addEventListener("click", () => { $("query").value = ""; refresh(); $("query").focus(); });
+
+  $("sort").addEventListener("click", () => {
+    state.oldestFirst = !state.oldestFirst;
+    $("order").textContent = state.oldestFirst ? "Oldest first" : "Newest first";
+    $("sort").classList.toggle("up", state.oldestFirst);
+    $("live").textContent = $("order").textContent;
+    renderList();
+    $("list").scrollTop = 0;
+  });
+
+  function buildFilters() {
+    const choices = Model.filterChoices(lanes), groups = new Map();
+    const set = (id, value) => { state.filters[id] = value; };
+    for (const { id, label, group, type } of Model.FILTERS) {
+      let field;
+      if (type === "range") {
+        const end = (name, says) => el("input", { type: "date", "data-filter": id, "data-end": name, "aria-label": `${label}, ${says}`,
+          oninput: event => { set(id, { ...state.filters[id], [name]: event.target.value }); refreshSoon(); } });
+        field = el("div", { class: "ask" }, el("span", {}, label), el("div", { class: "range" }, end("from", "first day"), "to", end("to", "last day")));
+      } else if (type === "pick") {
+        field = el("label", { class: "ask" }, label, el("select", { "data-filter": id, disabled: !choices[id].length, onchange: event => { set(id, event.target.value); refresh(); } },
+          el("option", { value: "" }, choices[id].length ? "Any" : "None recorded"), ...choices[id].map(([value, says]) => el("option", { value }, says))));
+      } else {
+        field = el("label", { class: "ask" }, label, el("input", { type: "text", "data-filter": id, placeholder: "Contains\u2026", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
+          oninput: event => { set(id, event.target.value); refreshSoon(); } }));
+      }
+      if (!groups.has(group)) groups.set(group, el("fieldset", {}, el("legend", {}, group)));
+      groups.get(group).append(field);
+    }
+    $("filters").replaceChildren(el("div", { class: "groups" }, ...groups.values()),
+      el("div", { class: "foot" }, el("button", { class: "plainly", type: "button", onclick: () => { state.filters = {}; showFilterValues(); refresh(); } }, "Clear filters"),
+        el("button", { class: "plainly", type: "button", onclick: () => showFilters(false) }, "Close")));
+  }
+  function showFilterValues() {
+    for (const input of $("filters").querySelectorAll("[data-filter]")) {
+      const value = state.filters[input.dataset.filter];
+      input.value = (input.dataset.end ? value?.[input.dataset.end] : value) || "";
+    }
+  }
+  function showFilters(open, focus = true) {
+    if (open && !$("filters").firstChild) buildFilters();
+    $("filters").hidden = !open;
+    $("filter").setAttribute("aria-expanded", String(open));
+    if (focus) (open ? $("filters").querySelector("[data-filter]") : $("filter")).focus();
+  }
+  $("filter").addEventListener("click", () => showFilters($("filters").hidden));
+  document.addEventListener("pointerdown", event => {
+    if (!$("filters").hidden && !event.target.closest("#filters, #filter")) showFilters(false, false);
+  });
+
+  function renderChips() {
+    const active = Model.activeFilters(state.filters), pretty = value => day(value + "T00:00");
+    const says = ({ id, type, choices }) => {
+      const value = state.filters[id];
+      if (type === "text") return "contains " + value.trim();
+      if (type === "pick") return choices ? choices.find(([choice]) => choice === value)[1] : value;
+      if (value.from === value.to) return pretty(value.from);
+      return value.from && value.to ? `${pretty(value.from)} to ${pretty(value.to)}` : value.from ? "from " + pretty(value.from) : "up to " + pretty(value.to);
+    };
+    const remove = id => {
+      delete state.filters[id];
+      showFilterValues();
+      refresh();
+      ($("chips").querySelector("button") || $("filter")).focus();
+    };
+    $("chips").hidden = !active.length;
+    $("chips").replaceChildren(...active.map(filter => {
+      const label = `${filter.label}: ${says(filter)}`;
+      return el("button", { class: "chip", type: "button", title: "Remove this filter", "aria-label": "Remove the filter " + label, onclick: () => remove(filter.id) }, el("span", {}, label), icon("close"));
+    }));
   }
 
   /* ---------- mouse and keyboard ---------- */
@@ -1110,11 +1569,11 @@ Then confirm that it is marked done. Don't start any other work.
 
   function showFolder(id) {
     if (id !== state.folder) {
-      state.open = null;
+      state.open = state.reading = null;
       state.current = null;
       state.folder = id;
-      renderList();
-      renderPane();
+      if (state.before) state.before.top = 0;
+      refresh();
       $("list").scrollTop = 0;
     }
     $("folders").querySelector(`[data-folder="${id}"]`).focus();
@@ -1126,9 +1585,11 @@ Then confirm that it is marked done. Don't start any other work.
 
   document.addEventListener("keydown", event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.key === "Escape" && !$("filters").hidden) { event.preventDefault(); showFilters(false); return; }
     if (event.key === "Escape") { if (state.open) { event.preventDefault(); closePane(); } return; }
     const target = event.target, inList = $("list").contains(target);
     if (!inList && target !== document.body) return;
+    if (event.key === "/" && lanes.length) { event.preventDefault(); $("query").focus(); $("query").select(); return; }
     let index = rowAt(state.current);
     if (index < 0) return;
     const { lane, node, depth, key } = state.rows[index];
@@ -1177,6 +1638,7 @@ Then confirm that it is marked done. Don't start any other work.
     if (step) { event.preventDefault(); sizePane($("pane").offsetHeight + step); }
   });
 
+  $("finder").hidden = !lanes.length;
   renderLegend();
   renderList();
 })();

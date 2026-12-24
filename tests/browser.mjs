@@ -102,10 +102,18 @@ export async function openBrowser() {
       await send("Input.dispatchKeyEvent", { type: event.text ? "keyDown" : "rawKeyDown", ...event });
       await send("Input.dispatchKeyEvent", { type: "keyUp", ...event, text: undefined });
     }
+    /** Type into whatever has the focus, one key at a time. */
+    async function type(words, pause = 0) {
+      for (const letter of words) {
+        await send("Input.dispatchKeyEvent", { type: "keyDown", key: letter, text: letter });
+        await send("Input.dispatchKeyEvent", { type: "keyUp", key: letter });
+        if (pause) await new Promise(done => setTimeout(done, pause));
+      }
+    }
     const screenshot = async () => Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64");
     // Windows stores copied lines with \r\n.
     const clipboard = async () => (await run(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n");
-    return { run, click, press, mouse, resize, setDark, screenshot, clipboard, problems, requests, send };
+    return { run, click, press, type, mouse, resize, setDark, screenshot, clipboard, problems, requests, send };
   }
 
   async function close() {
