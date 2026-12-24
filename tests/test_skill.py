@@ -123,7 +123,7 @@ class InstallTests(SkillTestCase):
 
     def test_an_agent_that_is_not_used_here_is_skipped(self):
         self.codex.rmdir()
-        self.assertIn("Skipped the skill and the rule for Codex", self.swimlanes("install"))
+        self.assertIn("Skipped Codex", self.swimlanes("install"))
         self.assertFalse(self.codex.exists() or self.skills[1].exists())
         self.assertIn("Everything works", self.swimlanes("doctor"))
         self.swimlanes("install", "--agent", "codex")
