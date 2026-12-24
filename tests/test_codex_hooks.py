@@ -353,21 +353,65 @@ class InstallTests(CodexTestCase):
         for event in ("UserPromptSubmit", "Stop"):
             self.assertIsNone(CODEX.approval(self.hooks, settings, event))
 
-    def test_doctor_reports_the_sandbox_and_hooks_that_are_off(self):
+    def test_doctor_reports_hooks_that_are_off(self):
         self.swimlanes("install")
         approve(self.codex)
-        text = self.config.read_text(encoding="utf-8").replace("writable_roots", "# writable_roots")
+        text = self.config.read_text(encoding="utf-8")
         self.config.write_text("[features]\nhooks = false\n\n" + text, encoding="utf-8")
         output = self.swimlanes("doctor", fails=True)
-        for expected in ("Hooks are turned off under [features]", "in the sandbox can't write to", "2 problem(s) found"):
+        for expected in ("Hooks are turned off under [features]", "1 problem(s) found"):
             self.assertIn(expected, output)
+
+    def test_the_person_can_say_no_to_the_sandbox_change(self):
+        for original in (None, b'model = "gpt"\n\n[tui]\nnotifications = true\n'):
+            with self.subTest(original=original):
+                if original:
+                    self.config.write_bytes(original)
+                output = self.swimlanes("install", "--keep-codex-sandbox")
+                self.assertIn("Optional: commands in Codex's sandbox can't write to", output)
+                self.assertEqual(self.config.read_bytes() if self.config.exists() else None, original)
+                self.assertEqual(list(self.codex.glob("config.toml.backup-*")), [])
+                approve(self.codex)
+                approved = self.config.read_bytes()
+                output = self.swimlanes("doctor")  # fails if there is a problem
+                self.assertIn("Everything works", output)
+                self.assertRegex(output, r"(?m)^-  .*Optional: .* has to ask you before .*--open-codex-sandbox")
+                # Updating or moving the clone means installing again, which must not undo the choice.
+                for arguments in ((), ("--keep-codex-sandbox",)):
+                    self.assertIn("Every prompt you send in Codex is now recorded", self.swimlanes("install", *arguments))
+                self.clone = self.clone.rename(self.folder / "moved {}".format(bool(original)))
+                self.assertIn("Installed in", self.swimlanes("install"))
+                self.assertEqual(self.config.read_bytes(), approved)
+                self.assertIn(self.clone.name, self.handler()["command"])
+                self.swimlanes("uninstall")
+                self.assertEqual(self.config.read_bytes(), approved)
+                self.config.unlink()
+
+    def test_the_person_can_change_their_mind_about_the_sandbox(self):
+        self.swimlanes("install", "--keep-codex-sandbox")
+        approve(self.codex)
+        self.assertIn("Added the data folder", self.swimlanes("install", "--open-codex-sandbox"))
+        self.assertIn("Commands in the sandbox can write to", self.swimlanes("doctor"))
+        allowed = self.config.read_bytes()
+        self.assertIn("already in the writable folders", self.swimlanes("install", "--keep-codex-sandbox"))
+        self.assertEqual(self.config.read_bytes(), allowed)
+        self.swimlanes("uninstall")
+        self.swimlanes("install", "--keep-codex-sandbox")
+        output = self.swimlanes("doctor")  # the approval still counts, because the hooks are the same
+        self.assertIn("Optional: ", output)
+        self.assertIn("You have approved the hooks", output)
+
+    def test_both_sandbox_choices_at_once_change_nothing(self):
+        self.assertIn("not both", self.swimlanes("install", "--keep-codex-sandbox", "--open-codex-sandbox", fails=True))
+        self.assertEqual(list(self.codex.iterdir()), [])
 
     def test_permission_profiles_are_left_to_the_person(self):
         self.config.write_text('default_permissions = "mine"\n', encoding="utf-8")
         self.assertIn("[permissions.NAME.filesystem]", self.swimlanes("install"))
         self.assertTrue(self.hooks.exists())
         self.assertEqual(self.config.read_text(encoding="utf-8"), 'default_permissions = "mine"\n')
-        self.assertIn("[permissions.NAME.filesystem]", self.swimlanes("doctor", fails=True))
+        approve(self.codex)
+        self.assertIn("[permissions.NAME.filesystem]", self.swimlanes("doctor"))
 
 
 if __name__ == "__main__":

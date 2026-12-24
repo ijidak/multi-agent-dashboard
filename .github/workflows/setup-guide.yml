@@ -1,0 +1,25 @@
+name: Setup guide
+
+# Follows SETUP.md in an empty home folder: init, install, a turn through the hooks, doctor, uninstall and more.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  follow:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - run: python -m unittest tests/test_setup_guide.py -v

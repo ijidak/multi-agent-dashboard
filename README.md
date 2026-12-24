@@ -3,8 +3,28 @@
 One history of everything you and your coding agents are working on, across Claude Code and Codex, in
 the terminal and in their desktop apps. It looks and works like a web email client.
 
-> **Status: being built.** The [roadmap](roadmap/roadmap.html) shows what is finished. Setup instructions
-> come last, so there is nothing to install yet.
+## Quick start
+
+Tell your agent, on macOS, Linux or Windows:
+
+> Set this up on my machine: https://github.com/ijidak/multi-agent-dashboard. Follow SETUP.md.
+
+It tells you what will change and waits for your yes. [SETUP.md](SETUP.md) also covers updating, backing up, moving to a new
+machine, uninstalling, and [what has been tested](SETUP.md#what-has-been-tested).
+
+To do it yourself, you need git and Python 3.9 or later:
+
+```sh
+git clone https://github.com/ijidak/multi-agent-dashboard.git ~/git/multi-agent-dashboard
+cd ~/git/multi-agent-dashboard
+python3 swimlanes.py init        # create your history, in ~/agent-swimlanes
+python3 swimlanes.py install     # record every turn in Claude Code and Codex
+python3 swimlanes.py doctor      # check it
+python3 swimlanes.py open        # see it in your browser
+```
+
+On Windows, use `py -3` in place of `python3`. With Codex, [approve the hooks](#codex) once. Before you run `install`, read
+[what it changes](#recording-every-turn-automatically).
 
 ## The idea
 
@@ -19,7 +39,7 @@ of work a **swimlane**: a tree that starts with your goal and grows with every t
 - Agents record their work through a small command and never read the file, so a long history doesn't
   cost more tokens.
 
-It is designed for macOS, Linux and Windows, with Python 3.9 or later and nothing else to install.
+It is designed for macOS, Linux and Windows, with git, Python 3.9 or later and nothing else to install.
 
 ## See the dashboard
 
@@ -100,6 +120,7 @@ If `open` picks the wrong browser, name one in the `BROWSER` environment variabl
 
 | Path | What it is |
 |---|---|
+| [`SETUP.md`](SETUP.md) | Setup instructions, written for an agent to follow |
 | [`swimlanes.py`](swimlanes.py) | The command that records and reads the history |
 | [`docs/specification.md`](docs/specification.md) | The original specification, in the owner's words |
 | [`docs/data-format.md`](docs/data-format.md) | The exact data format |
@@ -235,18 +256,19 @@ It needs Claude Code 2.1.139 or later.
 In the desktop app, the same list is in **Settings > Hooks**. If you move the clone and run `install` again, the hooks
 change, so Codex asks again.
 
-- **One folder is added to Codex's sandbox.** Codex blocks an agent's commands from writing outside its project.
-  `install` adds only the swimlane data folder to `writable_roots` in `config.toml`. If you use permission
+- **One folder is added to Codex's sandbox, unless you say no.** Codex blocks an agent's commands from writing outside its
+  project. The first `install` adds only the swimlane data folder to `writable_roots` in `config.toml`. If you use permission
   profiles (`default_permissions`), it changes nothing there and tells you the line to add.
+- **To say no,** use `install --keep-codex-sandbox`, which leaves `config.toml` alone. Every turn is still recorded, but Codex has
+  to ask you before it can add goals and completed work. Later installs keep it that way. If you change your mind, use
+  `install --open-codex-sandbox`.
 - **GitHub details may be missing.** The sandbox has no internet access, so `update` can't ask GitHub about a PR
   there. `swimlanes.py refresh`, in your own terminal, fills in a PR's branch, date and whether it is merged. A
   commit that was already pushed keeps no link to its PR unless the agent gives one with `--pr`.
 - **If you set `SWIMLANES_HOME`,** note that Codex runs a background server that keeps the settings it
   started with. After a change, run `codex app-server daemon restart`.
 
-Tested with Codex 0.179 and its 0.180 server in the macOS terminal. Not yet confirmed: the Codex desktop app and VS Code,
-and Codex itself on Linux and Windows. The automated tests run the installed hooks on all three systems, with
-sample input.
+[What has been tested](SETUP.md#what-has-been-tested) lists the apps and systems that this was tried with.
 
 ### Telling every agent about it
 
@@ -279,12 +301,12 @@ python3 -m unittest discover -s tests
 ```
 
 They use temporary folders, throwaway git repositories and a stand-in for `gh`. They need git, and never
-touch your data or the network. GitHub Actions runs them on macOS, Linux and
-Windows, with Python 3.9 and the current version.
+touch your data or the network. `tests/test_setup_guide.py` follows [SETUP.md](SETUP.md) in an empty home folder. GitHub Actions
+runs them on macOS, Linux and Windows, with Python 3.9 and the current version.
 
 ## Building it
 
-The roadmap has 10 items in 5 waves for up to 3 agents. Open `roadmap/roadmap.html`, copy an item's
+The first version was built from a roadmap of 10 items in 5 waves, for up to 3 agents. Open `roadmap/roadmap.html`, copy an item's
 prompt and paste it into its own agent session. The prompts expect a clone at
 `~/git/multi-agent-dashboard`.
 
@@ -303,11 +325,6 @@ node --test tests/live_page.test.mjs
 The first needs only Python. The others need Node 22 or later, and the last two use the page in a
 headless Chrome with a temporary profile. Set `CHROME` if Chrome is in an unusual place. GitHub Actions
 runs them all on macOS, Linux and Windows. Node is only for testing; the tracker doesn't use it.
-
-## Setting it up on another machine
-
-This will be covered by `SETUP.md`, written for an agent to follow on macOS, Linux or Windows. It is
-one of the roadmap's items.
 
 ## Privacy
 

@@ -37,6 +37,13 @@ can't write TOML, and 3.9 can't read it, so a few careful patterns find the righ
 and reported. Codex doesn't allow `writable_roots` together with `default_permissions`, so there the person adds
 one line.
 
+**The person can say no to that.** It loosens a safety setting, so `install --keep-codex-sandbox` leaves `config.toml` alone.
+Every turn is still recorded, because hooks run outside the sandbox. What is lost is that Codex has to ask before it can run
+`update`, so goals and completed work may be missing. No choice is stored. `install` adds the folder only when it first adds
+Codex's hooks, so installing again after an update can't undo a no. `--open-codex-sandbox` adds it later. `doctor` can't
+tell a no from a line that was lost, so it never calls this a problem: it says that it is optional, what is lost and how to
+change it.
+
 **`doctor` checks the approval, and nothing grants it.** Codex saves a hash of each approved hook in `config.toml`.
 `doctor` works out the same hash to tell approved, changed and unapproved hooks apart. That hash isn't documented. If
 Codex changes it, `doctor` will wrongly ask for a look at `/hooks`, and recording carries on.

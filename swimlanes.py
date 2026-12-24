@@ -1166,7 +1166,7 @@ def run_prompt(args):
 
 @command("handoff", "record the agent's final reply",
          SESSION, TEXT, QUICK,
-         details="A second reply to the same prompt replaces the first one.",
+         details="A second reply to the same prompt is added below the first one.",
          examples="""swimlanes.py handoff --session 4f1c < reply.txt
 swimlanes.py handoff --session 4f1c --text "Fixed. Please try logging in again.\"""")
 def run_handoff(args):
@@ -1580,7 +1580,7 @@ class ClaudeCode:
         return []
 
     def check_extra(self, path, settings):
-        """Yield (is it fine, what was found) about anything else the hooks need."""
+        """Yield (is it fine, what was found) about anything else the hooks need. None means it is optional."""
         if settings.get("disableAllHooks"):
             yield False, "disableAllHooks is on in {}, so no hook runs".format(path)
 
@@ -1697,11 +1697,15 @@ class Codex:
             features = toml_table(text, "features")
             if features and re.search(r"^\s*hooks\s*=\s*false", text[slice(*features)], re.M):
                 yield False, "Hooks are turned off under [features] in {}".format(config)
-            fine = with_writable_folder(text) == text
-            yield fine, ("Commands in the sandbox can write to {}" if fine else
-                         "Commands in the sandbox can't write to {}. Run: swimlanes.py install").format(home())
+            if with_writable_folder(text) == text:
+                yield True, "Commands in the sandbox can write to {}".format(home())
+                return
+            how = "To allow it, run: swimlanes.py install --open-codex-sandbox"
         except Problem as problem:
-            yield False, str(problem)
+            how = str(problem)
+        # The person may have said no to this, so it isn't a problem.
+        yield None, ("Optional: commands in Codex's sandbox can't write to {}. Every turn is still recorded, but Codex "
+                     "has to ask you before it can add goals and completed work. {}").format(home(), how)
 
 
 HOOK_AGENTS = {"claude": ClaudeCode(), "codex": Codex()}
@@ -2219,6 +2223,9 @@ def check_guide(agents):
 
 AGENT = option("--agent", choices=sorted(GUIDED_AGENTS), help="one agent. Default: every agent used on this machine")
 HOOKS_ONLY = option("--hooks-only", action="store_true", help="leave the skill and the rule out of it")
+KEEP_SANDBOX = option("--keep-codex-sandbox", action="store_true", help="leave Codex's config.toml alone")
+OPEN_SANDBOX = option("--open-codex-sandbox", action="store_true",
+                      help="let Codex's sandbox write to the data folder, if you left that out before")
 SETTINGS = option("--settings", metavar="FILE", help="a settings file to use instead of the agent's own")
 
 
@@ -2251,6 +2258,7 @@ def run_hook(args):
 
 
 @command("install", "make agents record every turn, and tell them how to use the tracker", AGENT, SETTINGS, HOOKS_ONLY,
+         KEEP_SANDBOX, OPEN_SANDBOX,
          details="""Adds three things, and prints each file it changes:
 
   hooks   two entries in the agent's settings, which record every turn
@@ -2259,12 +2267,19 @@ def run_hook(args):
 
 A settings or instructions file is copied before it changes, and everything else in it is kept. Links are
 followed. If CLAUDE.md imports AGENTS.md, the rule goes only in AGENTS.md. Run it again after updating or
-moving the clone.""",
+moving the clone.
+
+For Codex, the first install also adds the data folder to writable_roots in config.toml. That lets commands
+in Codex's sandbox write there. To say no, use --keep-codex-sandbox. Every turn is still recorded, but Codex
+has to ask you before it can add goals and completed work. Later installs don't change config.toml.""",
          examples="""swimlanes.py install
+swimlanes.py install --keep-codex-sandbox
 swimlanes.py install --hooks-only
 swimlanes.py install --agent codex
 swimlanes.py install --settings ~/other-profile/settings.json""")
 def run_install(args):
+    if args.keep_codex_sandbox and args.open_codex_sandbox:
+        raise Problem("Choose --keep-codex-sandbox or --open-codex-sandbox, not both. Nothing was changed.")
     read_store()  # explains what to do if `init` hasn't been run
     agents = guided_agents(args)
     changes = guide_changes(main_clone(), add=agents) if agents else []  # finds any problem before changing anything
@@ -2293,6 +2308,7 @@ def install_hooks(args):
                           "Nothing was changed.".format(clone))
         plans.append((agent, path, settings, handler))
     for agent, path, settings, handler in plans:
+        first = not any(our_hooks(settings, event) for event in HOOK_EVENTS)
         wrong = [event for event in HOOK_EVENTS if our_hooks(settings, event) != [handler]]
         if wrong:
             settings = without_our_hooks(settings, wrong)
@@ -2304,9 +2320,18 @@ def install_hooks(args):
                 print("The settings from before are in {}".format(backup))
         else:
             print("Already installed in {}".format(path))
-        change_extra(agent, path, wanted=True)
-        problems = [message for fine, message in agent.check_extra(path, settings) if not fine]
+        # Only the first time, so that running this again never undoes a person's choice to leave it out.
+        if args.open_codex_sandbox or first and not args.keep_codex_sandbox:
+            change_extra(agent, path, wanted=True)
+        elif args.keep_codex_sandbox and agent.plan_extra(path, wanted=False):
+            print("The data folder is already in the writable folders in Codex's config.toml. To take it out, run "
+                  "uninstall and then this again")
+        found = list(agent.check_extra(path, settings))
+        problems = [message for fine, message in found if fine is False]
         print("\n".join(problems) or "Every prompt you send in {} is now recorded".format(agent.title))
+        for fine, message in found:
+            if fine is None:
+                print(message)
     if plans and os.environ.get("SWIMLANES_HOME"):
         print("SWIMLANES_HOME is set here. A session's hooks use it only if that session has it set too.")
     if plans:
@@ -2423,8 +2448,8 @@ def run_doctor(args):
     for message in skipped_agents(args):
         print("{:8} {}".format("-", message))
     for fine, message in [*check_data(), *hooks, *(check_guide(guided_agents(args)) if not args.hooks_only else [])]:
-        print("{:8} {}".format("ok" if fine else "PROBLEM", message))
-        problems += not fine
+        print("{:8} {}".format({True: "ok", False: "PROBLEM", None: "-"}[fine], message))
+        problems += fine is False
     if problems:
         raise Problem("{} problem(s) found.".format(problems))
     print("Everything works.")

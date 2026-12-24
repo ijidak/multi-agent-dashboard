@@ -1,7 +1,5 @@
 # Architecture
 
-**Status:** being built. The [roadmap](../roadmap/) shows what is finished.
-
 ## The parts
 
 ```
@@ -18,14 +16,14 @@
                    any web browser
 ```
 
-| Path in the repo | What it is, or will be |
+| Path in the repo | What it is |
 |---|---|
 | `swimlanes.py` | The command. Python 3.9+, standard library only |
 | `starter/swimlanes.html` | The starting page with no data. Also the template for upgrades |
 | `samples/` | Invented swimlanes and `build_preview.py`, which puts them in a copy of the page |
 | `skills/track-swimlanes/` | The skill that teaches agents to use the tracker |
 | `skills/global-rule.md` | The short rule for agents' global instructions. It points to the skill |
-| `SETUP.md` | Setup instructions written for an agent on a new machine |
+| `SETUP.md` | Setup instructions written for an agent on a new machine. The tests run its commands ([ADR 0016](adrs/0016-the-setup-guide-is-a-test.md)) |
 | `tests/` | Tests, run on macOS, Linux and Windows by GitHub Actions |
 
 ## What happens in a turn
@@ -115,7 +113,8 @@ text, and `doctor` reports them. [ADR 0011](adrs/0011-how-the-hooks-work.md) say
 To add an agent, write a class like `ClaudeCode` or `Codex` and add it to `HOOK_AGENTS` and `agent_folder()`. The
 class says where the settings are, which app a session runs in, where it started, what the person typed, when a
 reply happened, and how a hook is written and started. `plan_extra()` and `check_extra()` cover anything else the
-hooks need, such as Codex's `config.toml`. `install`, `uninstall`, `doctor` and the recording are shared.
+hooks need, such as Codex's `config.toml`. That change is made only by the first install, and only if the person didn't
+say no. `install`, `uninstall`, `doctor` and the recording are shared.
 
 ## The skill and the rule
 
