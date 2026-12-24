@@ -10,6 +10,7 @@ How this file is laid out:
     Text            cleaning, goals, names, JSON
     Files           the write lock, safe replacement, the pending folder
     Store           the page in memory: swimlanes, nodes, session notes
+    Git and GitHub  looking up commits and PRs
     Changes         what each kind of write does to the store (@change)
     Commands        what the user types (@command)
 
@@ -23,10 +24,12 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -566,6 +569,183 @@ def open_store(command, agent=None, session=None, quick=False):
 
 
 # ---------------------------------------------------------------------------------------------
+# Git and GitHub
+# ---------------------------------------------------------------------------------------------
+
+# Everything here can be slow, so call it before taking the write lock. It only reads: it never
+# fetches or changes a repository. See architecture/adrs/0009-looking-up-commits-and-prs.md
+
+LOOKUP_SECONDS = 20  # how long one git or gh command may take
+LOOKUPS_AT_ONCE = 8
+
+REMOTE = re.compile(r"(?:\w[\w+.-]*://(?:[^@/]*@)?([^/:]+)(?::\d+)?/|(?:[^@/\\:]+@)?([^/\\:]{2,}):(?!//))"
+                    r"/*(.+?)(?:\.git)?/*")
+PR_URL = re.compile(r"https?://([\w.-]+)/([\w.-]+/[\w.-]+)/pull/(\d+)(?:[/?#].*)?", re.ASCII)
+
+
+def run_tool(program, *arguments):
+    """Run git or gh without letting it ask questions."""
+    environment = {name: value for name, value in os.environ.items()
+                   if name not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")}
+    environment.update(GIT_NO_LAZY_FETCH="1", GIT_OPTIONAL_LOCKS="0", GH_PROMPT_DISABLED="1",
+                       GH_NO_UPDATE_NOTIFIER="1", NO_COLOR="1")
+    return subprocess.run([program, *arguments], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, env=environment, timeout=LOOKUP_SECONDS)
+
+
+def git(folder, *arguments):
+    """What a git command prints, or None if it fails."""
+    try:
+        result = run_tool("git", "-C", str(folder), *arguments)
+    except (OSError, ValueError, subprocess.SubprocessError):  # ValueError: a null character
+        return None
+    return result.stdout.decode("utf-8", "replace").strip() if result.returncode == 0 else None
+
+
+def github_host(host):
+    """The host to give gh, or None if this isn't GitHub. SSH settings often use names like github-work."""
+    host = host.lower()
+    if host in ("github.com", "ssh.github.com") or host.startswith("github.com-") \
+            or ("github" in host and "." not in host):
+        return "github.com"
+    enterprise = "github" in host or host.endswith(".ghe.com") or host == os.environ.get("GH_HOST", "").lower()
+    return host if enterprise else None
+
+
+class GitHub:
+    """Asks the gh command. If gh can't work at all, it is asked only once."""
+
+    def __init__(self):
+        self.program = shutil.which("gh")
+        self.down = None if self.program else "the gh command isn't installed"
+        self.problems = {}  # in place of an ordered set
+
+    def ask(self, *arguments):
+        """The JSON that gh prints, or None. An unknown commit isn't a problem: it just isn't on GitHub."""
+        if self.down is None:
+            try:
+                result = run_tool(self.program, *arguments)
+            except (OSError, subprocess.SubprocessError):
+                self.down = "gh didn't answer"
+            else:
+                if result.returncode == 0:
+                    try:
+                        return json.loads(result.stdout.decode("utf-8", "replace"))
+                    except ValueError:
+                        self.problems["gh gave an answer that isn't JSON"] = True
+                        return None
+                error = one_line(result.stderr.decode("utf-8", "replace"), 200) or "gh failed"
+                if "HTTP 422" in error:
+                    return None
+                # gh uses exit code 4 when it is signed out.
+                if result.returncode == 4 or "gh auth login" in error or "error connecting" in error:
+                    self.down = error
+                else:
+                    self.problems[error] = True
+        if self.down is not None:
+            self.problems[self.down] = True
+        return None
+
+    def pulls_with(self, sha, host, repo):
+        """The PRs that contain a commit, or None if the commit isn't on GitHub or gh can't tell."""
+        if host is None or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or "", re.ASCII):
+            return None
+        found = self.ask("api", "--hostname", host, "repos/{}/commits/{}/pulls".format(repo, sha))
+        return found if isinstance(found, list) else None
+
+
+def describe_repo(folder):
+    """The repository's name as organization/repo, and its GitHub host if it has one."""
+    remote = REMOTE.fullmatch(git(folder, "remote", "get-url", "origin") or "")
+    if remote:
+        return remote.group(3), github_host(remote.group(1) or remote.group(2))
+    # No remote, or one that is just a folder. A worktree is named after its main clone.
+    top = git(folder, "rev-parse", "--show-toplevel") or folder
+    shared = Path(os.path.abspath(os.path.join(top, git(top, "rev-parse", "--git-common-dir") or ".git")))
+    if shared.name == ".git":
+        return shared.parent.name, None
+    return (Path(top).name if ".git" in shared.parts else shared.name.removesuffix(".git")), None
+
+
+def commit_branch(folder, sha):
+    """The branch a commit was made on, and whether that is certain rather than a guess.
+
+    A commit is on the main line of its own branch. In a branch that merged it, it is off to the side.
+    """
+    current = git(folder, "symbolic-ref", "--quiet", "HEAD")
+    for place in ("refs/heads/", "refs/remotes/origin/"):
+        refs = (git(folder, "for-each-ref", "--contains", sha, "--format=%(refname)", place) or "").split("\n")
+        refs = sorted((ref for ref in refs if ref and ref != "refs/remotes/origin/HEAD"),
+                      key=lambda ref: ref != current)
+        for ref in refs:
+            later = git(folder, "rev-list", "--first-parent", "--parents", "{}..{}".format(sha, ref))
+            if later == "" or later and later.split("\n")[-1].split()[1:2] == [sha]:
+                return ref[len(place):], True
+        if refs:
+            return refs[0][len(place):], False
+    return None, False
+
+
+def complete_commit(given, folders, github):
+    """Fill in what isn't known about a commit. Also returns the folder it was found in, or None."""
+    commit = dict(given)
+    for folder in folders if not given["hash"].startswith("-") else ():
+        sha = git(folder, "rev-parse", "--verify", "--quiet", given["hash"] + "^{commit}")
+        if sha:
+            break
+    else:
+        return commit, None
+    repo, host = describe_repo(folder)
+    branch, certain = commit_branch(folder, sha)
+    pushed = bool(git(folder, "for-each-ref", "--count=1", "--contains", sha, "refs/remotes/origin/"))
+    pulls = None
+    if given["pr"] is None or not pushed:
+        pulls = github.pulls_with(sha, host, repo)
+    pr = choose_pr(pulls, branch if certain else None)
+    if pr and not certain:
+        branch = pr["head"]["ref"]
+    # GitHub knowing the commit proves it was pushed, even after its branch was deleted.
+    found = {"repo": repo, "branch": branch, "pushedToOrigin": pushed or pulls is not None,
+             "pr": pr and pr["html_url"]}
+    commit.update({field: value for field, value in found.items() if commit[field] is None}, hash=sha)
+    return commit, folder
+
+
+def choose_pr(pulls, branch):
+    """The PR a commit belongs to. Prefer its own branch's, then a merged one, then an open one."""
+    return min(pulls or [None], key=lambda pr: pr and (
+        pr["head"]["ref"] != branch, not pr["merged_at"], pr["state"] != "open"))
+
+
+def complete_pr(given, github):
+    """Fill in what isn't known about a PR."""
+    pr, url = dict(given), PR_URL.fullmatch(given["url"])
+    if not url:
+        return pr
+    host, repo, number = url.groups()
+    pr.update(url="https://{}/{}/pull/{}".format(host, repo, number), repo=pr["repo"] or repo)
+    if None in pr.values() and github_host(host):
+        found = github.ask("pr", "view", pr["url"], "--json", "headRefName,state,createdAt")
+        if found:
+            found = {"branch": found["headRefName"], "merged": found["state"] == "MERGED",
+                     "dateCreated": found["createdAt"]}
+            pr.update({field: value for field, value in found.items() if pr[field] is None})
+    return pr
+
+
+def look_up_all(function, items):
+    """Look up several things at once, and keep their order."""
+    with ThreadPoolExecutor(LOOKUPS_AT_ONCE) as pool:
+        return list(pool.map(function, items))
+
+
+def warn_about(github):
+    if github.problems:
+        print("Some GitHub details are missing: {}. Everything else is saved.".format(
+            "; ".join(problem.rstrip(".") for problem in github.problems)), file=sys.stderr)
+
+
+# ---------------------------------------------------------------------------------------------
 # Changes
 # ---------------------------------------------------------------------------------------------
 
@@ -661,7 +841,12 @@ def apply_update(store, fields):
         node[field] += [item for item in dict.fromkeys(fields.get(field, [])) if item not in node[field]]
     for field, key in (("commits", "hash"), ("prs", "url")):
         for new in fields.get(field, []):
-            old = next((item for item in node[field] if item[key] == new[key]), None)
+            same = [item for item in node[field] if item[key] == new[key]]
+            if key == "hash" and not same:  # one of them can be the short form of the other
+                same = [item for item in node[field]
+                        if item[key].startswith(new[key]) or new[key].startswith(item[key])]
+                new = dict(new, hash=max([new[key]] + [item[key] for item in same[:1]], key=len))
+            old = same[0] if same else None
             if old is None:
                 node[field].append(new)
             else:
@@ -672,6 +857,23 @@ def apply_update(store, fields):
     if "goal" in fields:
         store.set_goal(lane, node, fields["goal"])
     return "Updated {} in swimlane {}".format(node["name"], lane.name)
+
+
+@change("refresh")
+def apply_refresh(store, fields):
+    """Each item is {"was": the recorded hash or URL, "now": the whole record}."""
+    for field, key, settled in (("commits", "hash", "pushedToOrigin"), ("prs", "url", "merged")):
+        for item in fields[field]:
+            new = {name: value for name, value in item["now"].items() if value is not None}
+            for lane in store.lanes_where(item["was"], lambda lane: lane.data["status"] == "active"):
+                for node in lane.nodes:
+                    for old in node[field]:
+                        # Another agent may have settled it while this one was looking it up.
+                        if old[key] == item["was"] and not old[settled]:
+                            old.update(new)
+                            if new.get("repo") and new["repo"] not in node["repositoriesTouched"]:
+                                node["repositoriesTouched"].append(new["repo"])
+    return "Saved what changed."
 
 
 @change("new-lane")
@@ -880,6 +1082,32 @@ def update_fields(given):
     return fields
 
 
+def add_details(fields, folders):
+    """Look up the commits and PRs in an update, and add their repositories. Returns what to warn about."""
+    github, warnings = GitHub(), []
+    touched = fields.get("directoriesTouched", [])
+    folders = list(dict.fromkeys([absolute(folder) for folder in folders] + touched + [os.getcwd()]))
+    commits = look_up_all(lambda item: complete_commit(item, folders, github), fields.get("commits", []))
+    for commit, folder in commits:
+        if folder is None:
+            if not re.fullmatch(r"[0-9a-fA-F]+", commit["hash"]):
+                raise Problem("{} is not a commit hash, and no such commit is in: {}".format(
+                    commit["hash"], ", ".join(folders)))
+            warnings.append("Commit {} was not found, so it is saved as given. Looked in: {}. Name its "
+                            "repository's folder with --repo-dir.".format(commit["hash"], ", ".join(folders)))
+        elif folder not in touched:  # refresh needs to know where the commit is
+            touched.append(os.path.abspath(git(folder, "rev-parse", "--show-toplevel") or folder))
+    if commits:
+        fields["commits"] = [commit for commit, _ in commits]
+        fields["directoriesTouched"] = touched
+    if fields.get("prs"):
+        fields["prs"] = look_up_all(lambda item: complete_pr(item, github), fields["prs"])
+    repos = [item["repo"] for item in fields.get("commits", []) + fields.get("prs", []) if item["repo"]]
+    if repos:
+        fields["repositoriesTouched"] = fields.get("repositoriesTouched", []) + repos
+    return github, warnings
+
+
 @command("update", "fill in the current prompt: its goal, work completed, commits and PRs",
          SESSION,
          option("--goal", help="what this prompt is trying to accomplish"),
@@ -889,6 +1117,9 @@ def update_fields(given):
          option("--repo", action="append",
                 help="a repository in which something changed, as organization/repo. Repeat for more"),
          option("--commit", action="append", metavar="HASH", help="a commit that was made. Repeat for more"),
+         option("--repo-dir", action="append", metavar="DIR",
+                help="the folder of the repository a commit is in. Repeat for more. Default: each --dir, "
+                     "then this folder"),
          option("--pr", action="append", metavar="URL", help="a pull request that was made. Repeat for more"),
          option("--reply-goal", metavar="GOAL",
                 help="what the person should do next: the goal for the reply that will follow"),
@@ -898,15 +1129,20 @@ def update_fields(given):
          details="""Run it once, just before the final reply. Running it again adds to the lists without
 repeating what is already there.
 
+A commit needs only its hash, and a PR only its URL. Their repository, branch, dates and whether they
+are pushed or merged are looked up with git and gh, and the repository is added to the list of
+repositories. gh is optional: without it, what git knows is saved. Anything you give yourself is kept.
+
 With --stdin, quoting is never a problem. The fields are goal, workCompleted, directoriesTouched,
 repositoriesTouched, commits, prs, replyGoal and parent. Each commit and PR can be an object with
 the fields in docs/data-format.md, or just a hash or a URL.""",
-         examples="""swimlanes.py update --session 4f1c --goal "Fix the login bug" --work "Fixed the token check" --repo acme/shop --commit 1a2b3c4
+         examples="""swimlanes.py update --session 4f1c --goal "Fix the login bug" --work "Fixed the token check" --commit 1a2b3c4
+swimlanes.py update --session 4f1c --commit 1a2b3c4 --repo-dir ~/shop --pr https://github.com/acme/shop/pull/7
 swimlanes.py update --session 4f1c --reply-goal "Try logging in" --parent 3
 
 swimlanes.py update --session 4f1c --stdin <<'END'
 {"goal": "Fix the login bug", "workCompleted": ["Fixed the token check"],
- "commits": [{"hash": "1a2b3c4", "repo": "acme/shop", "branch": "main", "pushedToOrigin": true}]}
+ "directoriesTouched": ["~/shop"], "commits": ["1a2b3c4"], "prs": ["https://github.com/acme/shop/pull/7"]}
 END
 
 swimlanes.py update --session 4f1c --stdin < update.json""")
@@ -929,7 +1165,62 @@ def run_update(args):
             given[name] = (existing if isinstance(existing, list) else [existing]) + values
     if not given:
         raise Problem("Nothing to update. See: swimlanes.py update --help")
-    print(submit("update", session=args.session, **update_fields(given)))
+    fields = update_fields(given)
+    github, warnings = add_details(fields, args.repo_dir or [])
+    print(submit("update", session=args.session, **fields))
+    for warning in warnings:
+        print(warning, file=sys.stderr)
+    warn_about(github)
+
+
+@command("refresh", "recheck commits that weren't pushed and PRs that weren't merged",
+         details="""Looks only in active swimlanes, and skips every commit that is already on origin and every PR that
+is already merged. PRs need the gh command. It never fetches or changes a repository.""",
+         examples="swimlanes.py refresh")
+def run_refresh(args):
+    commits, prs = {}, {}  # by hash and by URL, because several nodes can name the same one
+    for lane in read_store().readable_lanes():
+        if lane.data["status"] != "active":
+            continue
+        for node in lane.nodes:
+            for item in node["commits"]:
+                if not item["pushedToOrigin"]:
+                    _, folders = commits.setdefault(item["hash"], (item, {}))
+                    folders.update(dict.fromkeys(node["directoriesTouched"] + [node["startDirectory"]]))
+            for item in node["prs"]:
+                if not item["merged"]:
+                    prs.setdefault(item["url"], item)
+    if not commits and not prs:
+        print("Nothing to refresh: every commit is pushed and every PR is merged.")
+        return
+    github = GitHub()
+
+    def check_commit(entry):
+        item, folders = entry
+        named = item["repo"] if "/" in (item["repo"] or "") else None  # it may have a remote by now
+        known, folder = complete_commit(dict(item, pushedToOrigin=None, repo=named), filter(None, folders), github)
+        if folder is None:  # its folder is gone, such as a removed worktree, but GitHub may have it
+            pulls = github.pulls_with(item["hash"], "github.com", item["repo"])
+            pr = choose_pr(pulls, item["branch"])
+            known.update(pushedToOrigin=None if pulls is None else True, pr=item["pr"] or pr and pr["html_url"])
+        return known
+
+    checked = {
+        "commits": list(zip(commits, [item for item, _ in commits.values()],
+                            look_up_all(check_commit, commits.values()))),
+        "prs": list(zip(prs, prs.values(),
+                        look_up_all(lambda item: complete_pr(dict(item, merged=None), github), prs.values())))}
+    changed = {field: [{"was": was, "now": new} for was, old, new in items
+                       if any(value is not None and value != old[name] for name, value in new.items())]
+               for field, items in checked.items()}
+    if any(changed.values()):
+        submit("refresh", **changed)
+    unknown = sum(new["pushedToOrigin"] is None for _, _, new in checked["commits"]) \
+        + sum(new["merged"] is None for _, _, new in checked["prs"])
+    print("Checked {} commit(s) and {} PR(s). Updated {}.{}".format(
+        len(commits), len(prs), sum(map(len, changed.values())),
+        " Could not check {}.".format(unknown) if unknown else ""))
+    warn_about(github)
 
 
 @command("new-lane", "move the current prompt into a new swimlane",
