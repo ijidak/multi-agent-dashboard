@@ -1638,7 +1638,9 @@ class Codex:
         """Codex takes one line for a shell: the person's own, or on Windows PowerShell or cmd."""
         if WINDOWS:
             program = Path(words[0]).stem if " " in words[0] else words[0]  # PowerShell can't start a quoted name
-            line = " ".join([program] + ['"{}"'.format(word) for word in words[1:]])
+            # The py launcher doesn't understand its -3 in quotes, so only what needs them gets them.
+            line = " ".join([program] + [word if re.fullmatch(r"[\w:\\/.-]+", word) else '"{}"'.format(word)
+                                         for word in words[1:]])
         else:
             line = " ".join(map(shlex.quote, words))
         return {"type": "command", "command": line, "timeout": HOOK_TIMEOUT_SECONDS}
@@ -2420,7 +2422,7 @@ def run_doctor(args):
              for fine, message in check_hooks(HOOK_AGENTS[key], settings_argument(args, key))]
     for message in skipped_agents(args):
         print("{:8} {}".format("-", message))
-    for fine, message in [*check_data(), *hooks, *check_guide(guided_agents(args))]:
+    for fine, message in [*check_data(), *hooks, *(check_guide(guided_agents(args)) if not args.hooks_only else [])]:
         print("{:8} {}".format("ok" if fine else "PROBLEM", message))
         problems += not fine
     if problems:
