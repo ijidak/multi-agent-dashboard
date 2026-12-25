@@ -194,12 +194,13 @@ this together with the message in step 6. If they use Codex in the terminal, tel
 >    `git/multi-agent-dashboard`.
 > 3. If you're happy with them, press `t` to trust both.
 
-If they have only the desktop app, tell them:
+If they have only the desktop app, tell them the steps below. On macOS, Codex may be inside the ChatGPT app. Only its Codex
+sessions are recorded, not ordinary ChatGPT chats.
 
 > 1. In the Codex app, open **Settings > Hooks**.
 > 2. Look at the two new hooks, `UserPromptSubmit` and `Stop`. Each command contains `swimlane_hook` and
 >    `git/multi-agent-dashboard`.
-> 3. If you're happy with them, trust both. This project hasn't tried this in the desktop app yet, so tell me if it looks
+> 3. If you're happy with them, trust both. This project hasn't tried this screen itself, so tell me if it looks
 >    different.
 
 When they say it's done, run `doctor` again. It should say "You have approved the hooks" and "Everything works." If they
@@ -575,13 +576,15 @@ If that doesn't help, `hook-problems.log` in `agent-swimlanes` lists what went w
 | App | macOS | Linux | Windows |
 |---|---|---|---|
 | Claude Code, terminal | Yes: 2.1.358, 2026-12-24 | Not yet | Not yet |
-| Claude Code, desktop app | Not yet | Not yet | Not yet |
+| Claude Code, desktop app | Yes: 2026-12-24 | Not yet | Not yet |
 | Claude Code, VS Code | Not yet | Not yet | Not yet |
 | Codex, terminal | Yes: 0.179, 2026-12-24 | Not yet | Not yet |
-| Codex, desktop app | Not yet | Not yet | Not yet |
+| Codex, desktop app (inside the ChatGPT app) | Yes: 2026-12-24 | Not yet | Not yet |
 | Codex, VS Code | Not yet | Not yet | Not yet |
 | The page in Chrome | Yes | Only automatically | Only automatically |
 | The page in another browser | Not yet | Not yet | Not yet |
+
+[The README](README.md#what-was-checked-in-each-app) lists what was checked in each app.
 
 **Automatically, on macOS, Linux and Windows,** by GitHub Actions after every push:
 

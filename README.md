@@ -276,7 +276,22 @@ change, so Codex asks again.
 - **If you set `SWIMLANES_HOME`,** note that Codex runs a background server that keeps the settings it
   started with. After a change, run `codex app-server daemon restart`.
 
-[What has been tested](SETUP.md#what-has-been-tested) lists the apps and systems that this was tried with.
+#### What was checked in each app
+
+On macOS, on 2026-12-24, in real sessions. "Not checked" means that nobody has looked at it in that app. It may work.
+
+| Check | Claude Code, terminal | Claude Code, desktop | Codex, terminal | Codex, desktop |
+|---|---|---|---|---|
+| A prompt starts a swimlane with the right app and folder | Works | Works | Works | Works |
+| The reply is recorded for the person | Works | Works | Works | Works |
+| The agent sets a goal by itself | 12 of 13 prompts | Works | Works | Works |
+| A commit is recorded | Works | Not checked | Works | Not checked |
+| An unrelated goal starts a new swimlane | Works | Not checked | Not checked | Not checked |
+| Sub-agents add nothing | Works | Not checked | Not checked | Not checked |
+| The done prompt archives the swimlane | Works | Not checked | Not checked | Not checked |
+
+Outside the Claude Code terminal, "Works" is based on one session in each app. The automatic tests cover everything here
+except an agent setting a goal by itself, with sample input. [What has been tested](SETUP.md#what-has-been-tested) lists the other apps and systems.
 
 ### Telling every agent about it
 
