@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 938" width="1200" height="938" role="img" aria-labelledby="title description" lang="en">
+  <title id="title">How a turn changes the tree</title>
+  <desc id="description">The agent runs update for its session. The command enriches the current prompt and saves an optional reply goal in session-notes.json. At Stop the hook submits the final message as a handoff. The command consumes the reply goal and records a person-owned reply. The browser sees it on reload.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    .title { font-size: 37px; font-weight: 700; letter-spacing: -1px; }
+    .heading { font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
+    .label { font-size: 20px; font-weight: 650; }
+    .body { font-size: 19px; }
+    .small { font-size: 17px; }
+    .tag { font-size: 15px; font-weight: 700; letter-spacing: 1.6px; }
+    .code, .key { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+    .key { font-weight: 700; }
+  </style>
+  <g id="heading">
+    <rect x="0" y="0" width="1200" height="938" rx="0" fill="#f6f8fe"/>
+    <path d="M0 0H1200" fill="none" stroke="#5745d6" stroke-width="10"/>
+    <g transform="translate(42 27) skewX(-18)">
+    <rect x="6" y="3" width="23" height="7" rx="3.5" fill="#5c50ec"/>
+    <rect x="13" y="12.5" width="23" height="7" rx="3.5" fill="#3a87fc"/>
+    <rect x="9" y="22" width="20" height="7" rx="3.5" fill="#11aca8"/>
+    </g>
+    <text x="89" y="49" class="tag" fill="#182442">SWIMLANES</text>
+    <text x="224" y="49" class="tag" fill="#91a2bc">/</text>
+    <text x="250" y="49" class="tag" fill="#5745d6">SEQUENCE   /   TURN UPDATES</text>
+    <text x="1160" y="49" class="key" fill="#465878" text-anchor="end">03  /  06</text>
+    <text x="40" y="106" class="title" fill="#182442">How a turn changes the tree</text>
+  </g>
+  <g id="timeline">
+    <rect x="40" y="138" width="1120" height="623" rx="17" fill="white" stroke="#d8e0f1" stroke-width="1.5"/>
+    <path d="M183 221V740" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="61" y="154" width="244" height="73" rx="12" fill="#e5f0ff"/>
+    <path transform="translate(172 164) scale(0.9167)" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="183" y="211" class="label" fill="#205bba" text-anchor="middle">Agent app</text>
+    <path d="M176 741h14" fill="none" stroke="#205bba" stroke-width="3"/>
+    <path d="M461 221V740" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="339" y="154" width="244" height="73" rx="12" fill="#efedff"/>
+    <path transform="translate(450 164) scale(0.9167)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#5745d6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="461" y="211" class="key" fill="#5745d6" text-anchor="middle">swimlanes.py</text>
+    <path d="M454 741h14" fill="none" stroke="#5745d6" stroke-width="3"/>
+    <path d="M739 221V740" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="617" y="154" width="244" height="73" rx="12" fill="#fff0dd"/>
+    <path transform="translate(728 164) scale(0.9167)" d="M4 2h16v14l-6 6H4zM14 22v-6h6M8 7h8M8 11h6" fill="none" stroke="#a7460c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="739" y="211" class="key" fill="#a7460c" text-anchor="middle">session-notes.json</text>
+    <path d="M732 741h14" fill="none" stroke="#a7460c" stroke-width="3"/>
+    <path d="M1017 221V740" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="895" y="154" width="244" height="73" rx="12" fill="#dcf8f0"/>
+    <path transform="translate(1006 164) scale(0.9167)" d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1017" y="211" class="key" fill="#007763" text-anchor="middle">swimlanes.html</text>
+    <path d="M1010 741h14" fill="none" stroke="#007763" stroke-width="3"/>
+  </g>
+  <g id="step-1">
+    <text x="71" y="286" class="tag" fill="#465878" text-anchor="middle">01</text>
+    <path d="M183 289 L447 289" fill="none" stroke="#205bba" stroke-width="2.5"/>
+    <path d="M459 289 L447 295.5 L447 282.5Z" fill="#205bba" stroke="none" stroke-width="0"/>
+    <circle cx="183" cy="289" r="4.5" fill="#205bba"/>
+    <text x="322" y="277" class="key" fill="#205bba" text-anchor="middle">update --session ID</text>
+    <rect x="534" y="253" width="580" height="52" rx="6" fill="white"/>
+    <text x="544" y="273" class="body" fill="#465878">The agent reports completed work before its final reply.</text>
+    <text x="544" y="297" class="body" fill="#465878">Git and GitHub lookups happen before the write lock.</text>
+  </g>
+  <g id="step-2">
+    <text x="71" y="369" class="tag" fill="#465878" text-anchor="middle">02</text>
+    <path d="M461 372 L1003 372" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M1015 372 L1003 378.5 L1003 365.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <circle cx="461" cy="372" r="4.5" fill="#5745d6"/>
+    <rect x="589" y="337" width="300" height="31" rx="0" fill="white"/>
+    <text x="739" y="360" class="label" fill="#5745d6" text-anchor="middle">Update the current prompt</text>
+    <rect x="106" y="336" width="324" height="52" rx="6" fill="white"/>
+    <text x="116" y="356" class="body" fill="#465878">Add the goal, work, folders,</text>
+    <text x="116" y="380" class="body" fill="#465878">repositories, commits and PRs.</text>
+  </g>
+  <g id="step-3">
+    <text x="71" y="450" class="tag" fill="#465878" text-anchor="middle">03</text>
+    <path d="M461 453 L725 453" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M737 453 L725 459.5 L725 446.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <circle cx="461" cy="453" r="4.5" fill="#5745d6"/>
+    <text x="600" y="441" class="label" fill="#5745d6" text-anchor="middle">Save replyGoal</text>
+    <rect x="803" y="430" width="330" height="26" rx="6" fill="white"/>
+    <text x="813" y="449" class="body" fill="#465878">Only if --reply-goal is set.</text>
+  </g>
+  <g id="step-4">
+    <rect x="51" y="491" width="1098" height="86" rx="10" fill="#edf9f6" opacity=".87"/>
+    <text x="71" y="544" class="tag" fill="#465878" text-anchor="middle">04</text>
+    <path d="M183 547 L447 547" fill="none" stroke="#205bba" stroke-width="2.5"/>
+    <path d="M459 547 L447 553.5 L447 540.5Z" fill="#205bba" stroke="none" stroke-width="0"/>
+    <circle cx="183" cy="547" r="4.5" fill="#205bba"/>
+    <text x="322" y="535" class="label" fill="#205bba" text-anchor="middle">Stop → handoff</text>
+    <text x="544" y="531" class="body" fill="#465878">The hook passes the final reply and session ID.</text>
+    <text x="544" y="555" class="body" fill="#465878">The command opens the lane again under the lock.</text>
+  </g>
+  <g id="step-5">
+    <text x="71" y="635" class="tag" fill="#465878" text-anchor="middle">05</text>
+    <path d="M739 638 L475 638" fill="none" stroke="#a7460c" stroke-width="2.5" stroke-dasharray="7 5"/>
+    <path d="M463 638 L475 631.5 L475 644.5Z" fill="#a7460c" stroke="none" stroke-width="0"/>
+    <circle cx="739" cy="638" r="4.5" fill="#a7460c"/>
+    <text x="600" y="626" class="label" fill="#a7460c" text-anchor="middle">Read replyGoal</text>
+    <rect x="805" y="615" width="313" height="26" rx="6" fill="white"/>
+    <text x="815" y="634" class="body" fill="#465878">If present, clear the note.</text>
+  </g>
+  <g id="step-6">
+    <text x="71" y="716" class="tag" fill="#465878" text-anchor="middle">06</text>
+    <path d="M461 719 L1003 719" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M1015 719 L1003 725.5 L1003 712.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <circle cx="461" cy="719" r="4.5" fill="#5745d6"/>
+    <rect x="589" y="684" width="300" height="31" rx="0" fill="white"/>
+    <text x="739" y="707" class="label" fill="#5745d6" text-anchor="middle">Record the reply</text>
+    <rect x="106" y="683" width="323" height="52" rx="6" fill="white"/>
+    <text x="116" y="703" class="body" fill="#465878">The reply belongs to the</text>
+    <text x="116" y="727" class="body" fill="#465878">person who acts next.</text>
+  </g>
+  <g id="takeaway">
+    <rect x="40" y="783" width="1120" height="123" rx="16" fill="#242c58"/>
+    <rect x="64" y="807" width="48" height="48" rx="12" fill="#3c487d"/>
+    <path transform="translate(74.5 817.5) scale(1.125)" d="M3 3h6v6H3zM15 15h6v6h-6zM6 9v9h9M15 3h6v6h-6zM9 6h6" fill="none" stroke="#8cead8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="132" y="821" class="label" fill="#9cf2df">What the inbox shows on reload</text>
+    <text x="132" y="852" class="body" fill="white">When the last node in an active lane belongs to you, the inbox shows “Waiting on you.”</text>
+    <text x="132" y="879" class="body" fill="white">If the agent finishes again before the next prompt, the new text joins the existing reply.</text>
+  </g>
+</svg>

@@ -2,19 +2,10 @@
 
 ## The parts
 
-```
- Claude Code (CLI, desktop)      Codex (CLI, desktop)      other agents
-        |  hooks                       |  hooks                 |  run the command themselves
-        +---------------+--------------+------------------------+
-                        v
-                  swimlanes.py          every read and write goes through here
-                        |  write lock, then atomic replace
-                        v
-        ~/agent-swimlanes/swimlanes.html      the page and its data, in one file
-                        |
-                        v
-                   any web browser
-```
+Agents use `swimlanes.py` to change the history. The browser opens the same HTML file from disk and
+renders its embedded data. [All six diagrams](diagrams/README.md) are available as standalone SVGs.
+
+![Agent hooks and direct commands feed the Python writer. It maintains the private HTML file that runs the model, app and theme in the browser.](diagrams/01-system-map.svg)
 
 | Path in the repo | What it is |
 |---|---|
@@ -28,14 +19,28 @@
 
 ## What happens in a turn
 
+Follow [how a prompt finds its swimlane](diagrams/02-registration.svg) and
+[how the agent records its work and reply](diagrams/03-turn-updates.svg).
+
 1. The human sends a prompt. A hook records a node for the agent, then gives the agent a short note
    containing the exact update command.
-2. The agent works. Before its final reply it runs `swimlanes update` once with the goal, what was
+2. The agent works. Before its final reply it runs `swimlanes.py update` once with the goal, what was
    completed, and any commit hashes or PR URLs. The command looks up the rest with git and gh.
 3. The agent finishes. A hook records its final reply as a node for the human.
 
-Hooks capture the turn, so nothing is lost when an agent forgets step 2. The node only keeps its
-provisional goal.
+If the agent skips step 2, the hooks still capture the prompt and final reply. The prompt keeps its
+provisional goal and lacks the details the agent would have supplied.
+
+## Which swimlane changes
+
+`prompt`, `update` and `handoff` use the session ID and event time. `Store.current_lane()` looks for
+the newest lane listing that session when the event happened. An ordinary prompt starts a new lane if
+there is no match or the latest match is done. For a different goal in the same thread, `new-lane`
+moves the current prompt and its descendants together. See the [before and after example](diagrams/06-split-example.svg).
+
+`done` and `reopen` take the swimlane name, so they can target an older lane. The folder predicates
+in `swimlane-app` use the saved status on reload. [Marking a swimlane done archives it](diagrams/04-archive-and-reopen.svg)
+shows the clipboard, hook and command steps.
 
 ## The dashboard page
 
@@ -70,7 +75,10 @@ CSS variables and the contrast pairs in `tests/dashboard_browser.test.mjs`.
 
 ## What happens in a write
 
-1. Lock `swimlanes.lock`, trying three times for up to ten seconds each. A hook uses `--quick`: it waits
+[What happens when two agents write at once](diagrams/05-concurrent-writes.svg) follows a hook event
+that has to wait for the next writer.
+
+1. Lock `swimlanes.lock`, trying three times for up to ten seconds each. A hook uses `quick=True`. It waits
    about two seconds, then leaves its change in `pending/`.
 2. Read the page and apply anything in `pending/`, oldest first. A change that can't be applied is
    renamed to `.failed` and kept.

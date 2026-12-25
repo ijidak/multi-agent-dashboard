@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 934" width="1200" height="934" role="img" aria-labelledby="title description" lang="en">
+  <title id="title">A new goal in the same session</title>
+  <desc id="description">A session called demo-7 starts with a trail map. An unrelated prompt about a menu is recorded as a child in that lane. Running new-lane moves the current prompt into a second JSON record. Its parent becomes null. The earlier lane keeps the map prompt and reply. Later prompts go to the newer lane.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    .title { font-size: 37px; font-weight: 700; letter-spacing: -1px; }
+    .heading { font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
+    .label { font-size: 20px; font-weight: 650; }
+    .body { font-size: 19px; }
+    .small { font-size: 17px; }
+    .tag { font-size: 15px; font-weight: 700; letter-spacing: 1.6px; }
+    .code, .key { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+    .key { font-weight: 700; }
+  </style>
+  <g id="heading">
+    <rect x="0" y="0" width="1200" height="934" rx="0" fill="#f6f8fe"/>
+    <path d="M0 0H1200" fill="none" stroke="#5745d6" stroke-width="10"/>
+    <g transform="translate(42 27) skewX(-18)">
+    <rect x="6" y="3" width="23" height="7" rx="3.5" fill="#5c50ec"/>
+    <rect x="13" y="12.5" width="23" height="7" rx="3.5" fill="#3a87fc"/>
+    <rect x="9" y="22" width="20" height="7" rx="3.5" fill="#11aca8"/>
+    </g>
+    <text x="89" y="49" class="tag" fill="#182442">SWIMLANES</text>
+    <text x="224" y="49" class="tag" fill="#91a2bc">/</text>
+    <text x="250" y="49" class="tag" fill="#5745d6">WORKED EXAMPLE</text>
+    <text x="1160" y="49" class="key" fill="#465878" text-anchor="end">06  /  06</text>
+    <text x="40" y="106" class="title" fill="#182442">A new goal in the same session</text>
+  </g>
+  <g id="command">
+    <rect x="40" y="137" width="1120" height="69" rx="13" fill="#342b87"/>
+    <path transform="translate(64 157) scale(1.1667)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#bad9ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="111" y="178" class="key" fill="white">python3 swimlanes.py new-lane --session demo-7</text>
+    <text x="1128" y="178" class="tag" fill="#d4d8ff" text-anchor="end">EXAMPLE SESSION</text>
+  </g>
+  <g id="before">
+    <text x="40" y="254" class="tag" fill="#465878">BEFORE   /   ONE JSON LINE</text>
+    <rect x="40" y="275" width="520" height="476" rx="15" fill="white" stroke="#d8e0f1" stroke-width="1.5"/>
+    <path transform="translate(60 297) scale(1)" d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6" fill="none" stroke="#5745d6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="96" y="316" class="label" fill="#182442">Trail map</text>
+    <text x="536" y="315" class="key" fill="#465878" text-anchor="end">demo-7</text>
+    <path d="M60 338h480" fill="none" stroke="#d8e0f1" stroke-width="1.5"/>
+    <rect x="65" y="368" width="46" height="46" rx="12" fill="#dcf8f0"/>
+    <path transform="translate(76 379) scale(1)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="126" y="386" class="label" fill="#182442">Build a trail map</text>
+    <text x="126" y="413" class="small" fill="#007763">Prompt   ·   Codex</text>
+    <text x="536" y="386" class="code" fill="#465878" text-anchor="end">09:00</text>
+    <path d="M88 418v57q0 15 15 15h13" fill="none" stroke="#94a5c0" stroke-width="2.5"/>
+    <rect x="103" y="467" width="46" height="46" rx="12" fill="#e5f0ff"/>
+    <path transform="translate(114 478) scale(1)" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="164" y="485" class="label" fill="#182442">Review the map</text>
+    <text x="164" y="512" class="small" fill="#205bba">Reply   ·   You</text>
+    <text x="536" y="485" class="code" fill="#465878" text-anchor="end">09:03</text>
+    <path d="M126 517v57q0 15 15 15h13" fill="none" stroke="#94a5c0" stroke-width="2.5"/>
+    <rect x="141" y="566" width="46" height="46" rx="12" fill="#dcf8f0"/>
+    <path transform="translate(152 577) scale(1)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="202" y="584" class="label" fill="#182442">Translate the menu</text>
+    <text x="202" y="611" class="small" fill="#007763">Prompt   ·   Codex</text>
+    <text x="536" y="584" class="code" fill="#465878" text-anchor="end">09:10</text>
+    <path d="M63 651H537" fill="none" stroke="#d8e0f1" stroke-width="1.5"/>
+    <text x="65" y="691" class="body" fill="#182442">The menu prompt is still a child of the map reply.</text>
+    <text x="65" y="722" class="body" fill="#465878">Its parent field holds the reply node’s name.</text>
+  </g>
+  <g id="after">
+    <text x="640" y="254" class="tag" fill="#465878">AFTER   /   TWO JSON LINES</text>
+    <rect x="640" y="275" width="520" height="273" rx="15" fill="white" stroke="#d8e0f1" stroke-width="1.5"/>
+    <path transform="translate(660 297) scale(1)" d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6" fill="none" stroke="#5745d6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="696" y="316" class="label" fill="#182442">Trail map</text>
+    <text x="1136" y="315" class="key" fill="#465878" text-anchor="end">demo-7</text>
+    <path d="M660 338h480" fill="none" stroke="#d8e0f1" stroke-width="1.5"/>
+    <rect x="665" y="368" width="46" height="46" rx="12" fill="#dcf8f0"/>
+    <path transform="translate(676 379) scale(1)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="726" y="386" class="label" fill="#182442">Build a trail map</text>
+    <text x="726" y="413" class="small" fill="#007763">Prompt   ·   Codex</text>
+    <text x="1136" y="386" class="code" fill="#465878" text-anchor="end">09:00</text>
+    <path d="M688 418v57q0 15 15 15h13" fill="none" stroke="#94a5c0" stroke-width="2.5"/>
+    <rect x="703" y="467" width="46" height="46" rx="12" fill="#e5f0ff"/>
+    <path transform="translate(714 478) scale(1)" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="764" y="485" class="label" fill="#182442">Review the map</text>
+    <text x="764" y="512" class="small" fill="#205bba">Reply   ·   You</text>
+    <text x="1136" y="485" class="code" fill="#465878" text-anchor="end">09:03</text>
+    <rect x="640" y="568" width="520" height="183" rx="15" fill="#edfbf6" stroke="#89d7be" stroke-width="1.5"/>
+    <path transform="translate(660 590) scale(1)" d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="696" y="609" class="label" fill="#182442">Menu translation</text>
+    <text x="1136" y="608" class="key" fill="#465878" text-anchor="end">demo-7</text>
+    <path d="M660 631h480" fill="none" stroke="#b5e6d9" stroke-width="1.5"/>
+    <rect x="665" y="655" width="46" height="46" rx="12" fill="#dcf8f0"/>
+    <path transform="translate(676 666) scale(1)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="726" y="673" class="label" fill="#182442">Translate the menu</text>
+    <text x="726" y="700" class="small" fill="#007763">Prompt   ·   Codex</text>
+    <text x="1136" y="673" class="code" fill="#465878" text-anchor="end">09:10</text>
+    <text x="726" y="731" class="key" fill="#007763">parent = null</text>
+    <path d="M565 513 L623 513" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M635 513 L623 519.5 L623 506.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+  </g>
+  <g id="session-routing">
+    <rect x="40" y="777" width="1120" height="123" rx="16" fill="#242c58"/>
+    <rect x="64" y="801" width="48" height="48" rx="12" fill="#3c487d"/>
+    <path transform="translate(74.5 811.5) scale(1.125)" d="M6 3v13m0 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM6 16c0-7 12-1 12-8m0-6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" fill="none" stroke="#8cead8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="132" y="815" class="label" fill="#9cf2df">Both lanes stay active. Each keeps the session ID.</text>
+    <text x="132" y="846" class="body" fill="white">The current prompt and any descendants move together. The new root keeps its original timestamp.</text>
+    <text x="132" y="873" class="body" fill="white">Later prompts and updates for demo-7 go to the newer lane. You can still mark either lane done by name.</text>
+  </g>
+</svg>

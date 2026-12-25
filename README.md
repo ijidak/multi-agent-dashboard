@@ -41,6 +41,9 @@ of work a **swimlane**: a tree that starts with your goal and grows with every t
 
 It is designed for macOS, Linux and Windows, with git, Python 3.9 or later and nothing else to install.
 
+[Explore the architecture diagrams](architecture/diagrams/README.md) to see where the data lives,
+how a prompt finds its swimlane, and what changes when you finish or reopen one.
+
 ## See the dashboard
 
 Build a preview from invented sample data and open it:

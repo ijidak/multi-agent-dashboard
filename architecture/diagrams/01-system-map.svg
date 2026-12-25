@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1040" width="1200" height="1040" role="img" aria-labelledby="title description" lang="en">
+  <title id="title">One file holds the dashboard and its history</title>
+  <desc id="description">Claude Code and Codex send hook events to swimlanes.py. Agents can also run commands directly. The script updates the private HTML file under a write lock. Its embedded JSON stores one swimlane per line. A browser loads the same file and runs its model, view and theme scripts. Only the Python command changes the history.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    .title { font-size: 37px; font-weight: 700; letter-spacing: -1px; }
+    .heading { font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
+    .label { font-size: 20px; font-weight: 650; }
+    .body { font-size: 19px; }
+    .small { font-size: 17px; }
+    .tag { font-size: 15px; font-weight: 700; letter-spacing: 1.6px; }
+    .code, .key { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+    .key { font-weight: 700; }
+  </style>
+  <g id="heading">
+    <rect x="0" y="0" width="1200" height="1040" rx="0" fill="#f6f8fe"/>
+    <path d="M0 0H1200" fill="none" stroke="#5745d6" stroke-width="10"/>
+    <g transform="translate(42 27) skewX(-18)">
+    <rect x="6" y="3" width="23" height="7" rx="3.5" fill="#5c50ec"/>
+    <rect x="13" y="12.5" width="23" height="7" rx="3.5" fill="#3a87fc"/>
+    <rect x="9" y="22" width="20" height="7" rx="3.5" fill="#11aca8"/>
+    </g>
+    <text x="89" y="49" class="tag" fill="#182442">SWIMLANES</text>
+    <text x="224" y="49" class="tag" fill="#91a2bc">/</text>
+    <text x="250" y="49" class="tag" fill="#5745d6">SYSTEM MAP</text>
+    <text x="1160" y="49" class="key" fill="#465878" text-anchor="end">01  /  06</text>
+    <text x="40" y="106" class="title" fill="#182442">One file holds the dashboard and its history</text>
+  </g>
+  <g id="agent-sessions">
+    <rect x="40" y="140" width="430" height="202" rx="17" fill="white" stroke="#d8e0f1" stroke-width="1.5"/>
+    <path transform="translate(61 161) scale(1.1667)" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="102" y="183" class="heading" fill="#182442">Agent sessions</text>
+    <text x="64" y="221" class="body" fill="#465878">Claude Code and Codex run hooks.</text>
+    <text x="64" y="254" class="key" fill="#205bba">UserPromptSubmit</text>
+    <text x="276" y="254" class="key" fill="#205bba">Stop</text>
+    <path d="M64 273H446" fill="none" stroke="#d8e0f1" stroke-width="1.5"/>
+    <text x="64" y="309" class="body" fill="#465878">Agents can also run commands directly.</text>
+  </g>
+  <g id="command">
+    <path d="M470 242 L554 242" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M566 242 L554 248.5 L554 235.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <text x="518" y="225" class="small" fill="#5745d6" text-anchor="middle">invoke</text>
+    <rect x="566" y="140" width="594" height="202" rx="17" fill="#342b87"/>
+    <path transform="translate(589.5 161.5) scale(1.2083)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#bad9ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="633" y="184" class="heading" fill="white">swimlanes.py</text>
+    <text x="1133" y="182" class="tag" fill="#d7d7ff" text-anchor="end">PYTHON 3.9+</text>
+    <text x="592" y="223" class="body" fill="white">Routes prompts, updates and replies to the right lane.</text>
+    <text x="592" y="253" class="body" fill="white">Looks up commit and PR details with git and optional gh.</text>
+    <path d="M592 274H1134" fill="none" stroke="#6259ac" stroke-width="1.5"/>
+    <text x="592" y="309" class="key" fill="#bfcaff">init · upgrade-page</text>
+    <text x="857" y="308" class="small" fill="#d6d8ff" text-anchor="middle">use</text>
+    <text x="1134" y="309" class="code" fill="white" text-anchor="end">starter/swimlanes.html</text>
+    <path d="M860 342 L860 392" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M860 404 L853.5 392 L866.5 392Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <text x="840" y="379" class="label" fill="#5745d6" text-anchor="end">Reads and replaces the page under the lock</text>
+  </g>
+  <g id="private-folder">
+    <rect x="40" y="404" width="1120" height="328" rx="18" fill="#e4f7f2" stroke="#acdacc" stroke-width="1.5"/>
+    <path transform="translate(63 425) scale(1.1667)" d="M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 10h20" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="106" y="447" class="heading" fill="#007763">~/agent-swimlanes/</text>
+    <text x="1132" y="445" class="small" fill="#007763" text-anchor="end">Default data folder   ·   Override with SWIMLANES_HOME</text>
+  </g>
+  <g id="live-file">
+    <rect x="62" y="472" width="584" height="238" rx="12" fill="white" stroke="#b6dfd2" stroke-width="1.5"/>
+    <path transform="translate(83 493) scale(1.0833)" d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="120" y="514" class="heading" fill="#182442">swimlanes.html</text>
+    <text x="84" y="552" class="key" fill="#007763">swimlane-settings</text>
+    <text x="294" y="552" class="body" fill="#465878">Schema version and user name</text>
+    <text x="84" y="589" class="key" fill="#007763">swimlane-data</text>
+    <text x="294" y="589" class="body" fill="#465878">One JSON line per swimlane</text>
+    <rect x="84" y="606" width="540" height="40" rx="7" fill="#eaf8f4"/>
+    <text x="354" y="632" class="code" fill="#007763" text-anchor="middle">swimlaneName  ·  status  ·  sessions[]  ·  nodes[]</text>
+    <text x="84" y="684" class="body" fill="#465878">The page also contains the layout, styles and scripts.</text>
+  </g>
+  <g id="supporting-files">
+    <path transform="translate(683.5 487.5) scale(0.9583)" d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="724" y="490" class="key" fill="#182442">swimlanes.lock</text>
+    <text x="724" y="514" class="small" fill="#465878">One writer at a time</text>
+    <path transform="translate(683.5 549.5) scale(0.9583)" d="M4 3h16v6H4zM2 13h20M5 17h14M8 21h8" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="724" y="552" class="key" fill="#182442">pending/</text>
+    <text x="724" y="576" class="small" fill="#465878">Hook events waiting for the next writer</text>
+    <path transform="translate(683.5 611.5) scale(0.9583)" d="M4 2h16v14l-6 6H4zM14 22v-6h6M8 7h8M8 11h6" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="724" y="614" class="key" fill="#182442">session-notes.json</text>
+    <text x="724" y="638" class="small" fill="#465878">Reply goal or skip flag for a single turn</text>
+    <path transform="translate(683.5 673.5) scale(0.9583)" d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="724" y="676" class="key" fill="#182442">swimlanes.backup.html</text>
+    <text x="724" y="700" class="small" fill="#465878">Previous page saved during an upgrade</text>
+  </g>
+  <g id="browser">
+    <path d="M340 732 L340 782" fill="none" stroke="#007763" stroke-width="2.5"/>
+    <path d="M340 794 L333.5 782 L346.5 782Z" fill="#007763" stroke="none" stroke-width="0"/>
+    <text x="362" y="770" class="label" fill="#007763">The browser opens or reloads this file</text>
+    <rect x="40" y="794" width="1120" height="211" rx="17" fill="white" stroke="#d8e0f1" stroke-width="1.5"/>
+    <path transform="translate(62 817) scale(1.1667)" d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2 9h20M6 6h.3m3 0h.3" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="104" y="839" class="heading" fill="#182442">Inside the browser</text>
+    <text x="1134" y="836" class="tag" fill="#205bba" text-anchor="end">READ-ONLY HISTORY</text>
+    <path d="M64 859H1136M405 878V982M783 878V982" fill="none" stroke="#d8e0f1" stroke-width="1.5"/>
+    <path transform="translate(67 884) scale(1)" d="M3 3h6v6H3zM15 15h6v6h-6zM6 9v9h9M15 3h6v6h-6zM9 6h6" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="102" y="903" class="key" fill="#205bba">swimlane-model</text>
+    <text x="67" y="941" class="body" fill="#182442">Builds trees from parent links.</text>
+    <text x="67" y="968" class="body" fill="#182442">Matches searches and filters.</text>
+    <path transform="translate(433 884) scale(1)" d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2 9h20M6 6h.3m3 0h.3" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="468" y="903" class="key" fill="#205bba">swimlane-app</text>
+    <text x="434" y="941" class="body" fill="#182442">Draws the inbox and saves your</text>
+    <text x="434" y="968" class="body" fill="#182442">place in sessionStorage.</text>
+    <path transform="translate(812 884) scale(1)" d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="848" y="903" class="key" fill="#205bba">swimlane-theme</text>
+    <text x="812" y="941" class="body" fill="#182442">Reads and saves the theme</text>
+    <text x="812" y="968" class="body" fill="#182442">in localStorage when allowed.</text>
+  </g>
+</svg>

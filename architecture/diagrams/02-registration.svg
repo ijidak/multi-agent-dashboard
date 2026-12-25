@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 926" width="1200" height="926" role="img" aria-labelledby="title description" lang="en">
+  <title id="title">How a prompt finds its swimlane</title>
+  <desc id="description">The prompt hook sends the session ID to swimlanes.py. If the newest matching lane is done or absent, the command registers a new active lane with a root prompt. Otherwise it adds a child to the active lane. The agent can split a new goal into its own lane with new-lane.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    .title { font-size: 37px; font-weight: 700; letter-spacing: -1px; }
+    .heading { font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
+    .label { font-size: 20px; font-weight: 650; }
+    .body { font-size: 19px; }
+    .small { font-size: 17px; }
+    .tag { font-size: 15px; font-weight: 700; letter-spacing: 1.6px; }
+    .code, .key { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+    .key { font-weight: 700; }
+  </style>
+  <g id="heading">
+    <rect x="0" y="0" width="1200" height="926" rx="0" fill="#f6f8fe"/>
+    <path d="M0 0H1200" fill="none" stroke="#5745d6" stroke-width="10"/>
+    <g transform="translate(42 27) skewX(-18)">
+    <rect x="6" y="3" width="23" height="7" rx="3.5" fill="#5c50ec"/>
+    <rect x="13" y="12.5" width="23" height="7" rx="3.5" fill="#3a87fc"/>
+    <rect x="9" y="22" width="20" height="7" rx="3.5" fill="#11aca8"/>
+    </g>
+    <text x="89" y="49" class="tag" fill="#182442">SWIMLANES</text>
+    <text x="224" y="49" class="tag" fill="#91a2bc">/</text>
+    <text x="250" y="49" class="tag" fill="#5745d6">SEQUENCE   /   REGISTRATION</text>
+    <text x="1160" y="49" class="key" fill="#465878" text-anchor="end">02  /  06</text>
+    <text x="40" y="106" class="title" fill="#182442">How a prompt finds its swimlane</text>
+  </g>
+  <g id="timeline">
+    <rect x="40" y="138" width="1120" height="611" rx="17" fill="white" stroke="#d8e0f1" stroke-width="1.5"/>
+    <path d="M183 221V728" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="61" y="154" width="244" height="73" rx="12" fill="#e5f0ff"/>
+    <path transform="translate(172 164) scale(0.9167)" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="183" y="211" class="label" fill="#205bba" text-anchor="middle">Agent app</text>
+    <path d="M176 729h14" fill="none" stroke="#205bba" stroke-width="3"/>
+    <path d="M461 221V728" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="339" y="154" width="244" height="73" rx="12" fill="#fff0dd"/>
+    <path transform="translate(450 164) scale(0.9167)" d="M4 4v10a6 6 0 0 0 12 0V9m-4 4 4-4 4 4M2 4h4" fill="none" stroke="#a7460c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="461" y="211" class="label" fill="#a7460c" text-anchor="middle">Prompt hook</text>
+    <path d="M454 729h14" fill="none" stroke="#a7460c" stroke-width="3"/>
+    <path d="M739 221V728" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="617" y="154" width="244" height="73" rx="12" fill="#efedff"/>
+    <path transform="translate(728 164) scale(0.9167)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#5745d6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="739" y="211" class="key" fill="#5745d6" text-anchor="middle">swimlanes.py</text>
+    <path d="M732 729h14" fill="none" stroke="#5745d6" stroke-width="3"/>
+    <path d="M1017 221V728" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="895" y="154" width="244" height="73" rx="12" fill="#dcf8f0"/>
+    <path transform="translate(1006 164) scale(0.9167)" d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1017" y="211" class="key" fill="#007763" text-anchor="middle">swimlanes.html</text>
+    <path d="M1010 729h14" fill="none" stroke="#007763" stroke-width="3"/>
+  </g>
+  <g id="step-1">
+    <text x="71" y="284" class="tag" fill="#465878" text-anchor="middle">01</text>
+    <path d="M183 287 L447 287" fill="none" stroke="#205bba" stroke-width="2.5"/>
+    <path d="M459 287 L447 293.5 L447 280.5Z" fill="#205bba" stroke="none" stroke-width="0"/>
+    <circle cx="183" cy="287" r="4.5" fill="#205bba"/>
+    <text x="322" y="275" class="key" fill="#205bba" text-anchor="middle">UserPromptSubmit</text>
+    <rect x="535" y="264" width="563" height="26" rx="6" fill="white"/>
+    <text x="545" y="283" class="body" fill="#465878">The app supplies the session ID and prompt text.</text>
+  </g>
+  <g id="step-2">
+    <text x="71" y="360" class="tag" fill="#465878" text-anchor="middle">02</text>
+    <path d="M461 363 L725 363" fill="none" stroke="#a7460c" stroke-width="2.5"/>
+    <path d="M737 363 L725 369.5 L725 356.5Z" fill="#a7460c" stroke="none" stroke-width="0"/>
+    <circle cx="461" cy="363" r="4.5" fill="#a7460c"/>
+    <text x="600" y="351" class="key" fill="#a7460c" text-anchor="middle">prompt --session ID</text>
+    <rect x="784" y="340" width="331" height="26" rx="6" fill="white"/>
+    <text x="794" y="359" class="body" fill="#465878">Start with a provisional goal.</text>
+  </g>
+  <g id="step-3">
+    <text x="71" y="431" class="tag" fill="#465878" text-anchor="middle">03</text>
+    <path d="M1017 434 L753 434" fill="none" stroke="#007763" stroke-width="2.5" stroke-dasharray="7 5"/>
+    <path d="M741 434 L753 427.5 L753 440.5Z" fill="#007763" stroke="none" stroke-width="0"/>
+    <circle cx="1017" cy="434" r="4.5" fill="#007763"/>
+    <text x="878" y="422" class="label" fill="#007763" text-anchor="middle">Read lane records</text>
+    <rect x="106" y="411" width="587" height="26" rx="6" fill="white"/>
+    <text x="116" y="430" class="body" fill="#465878">Find the newest lane for this session at the event time.</text>
+  </g>
+  <g id="step-4">
+    <rect x="51" y="469" width="1098" height="86" rx="10" fill="#edf9f6" opacity=".87"/>
+    <text x="71" y="522" class="tag" fill="#465878" text-anchor="middle">4A</text>
+    <path d="M739 525 L1003 525" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M1015 525 L1003 531.5 L1003 518.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <circle cx="739" cy="525" r="4.5" fill="#5745d6"/>
+    <text x="878" y="513" class="label" fill="#5745d6" text-anchor="middle">Start an active lane</text>
+    <text x="116" y="509" class="label" fill="#182442">If there’s no match or the latest lane is done</text>
+    <text x="116" y="533" class="body" fill="#465878">Save the session and a root prompt with parent = null.</text>
+  </g>
+  <g id="step-5">
+    <rect x="51" y="561" width="1098" height="86" rx="10" fill="#f2f1ff" opacity=".87"/>
+    <text x="71" y="614" class="tag" fill="#465878" text-anchor="middle">4B</text>
+    <path d="M739 617 L1003 617" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M1015 617 L1003 623.5 L1003 610.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <circle cx="739" cy="617" r="4.5" fill="#5745d6"/>
+    <text x="878" y="605" class="label" fill="#5745d6" text-anchor="middle">Add a prompt node</text>
+    <text x="116" y="601" class="label" fill="#182442">If the latest lane is active</text>
+    <text x="116" y="625" class="body" fill="#465878">Link the prompt to the preceding node in the same lane.</text>
+  </g>
+  <g id="step-6">
+    <text x="71" y="704" class="tag" fill="#465878" text-anchor="middle">05</text>
+    <path d="M461 707 L197 707" fill="none" stroke="#a7460c" stroke-width="2.5" stroke-dasharray="7 5"/>
+    <path d="M185 707 L197 700.5 L197 713.5Z" fill="#a7460c" stroke="none" stroke-width="0"/>
+    <circle cx="461" cy="707" r="4.5" fill="#a7460c"/>
+    <text x="322" y="695" class="label" fill="#a7460c" text-anchor="middle">Update instructions</text>
+    <rect x="534" y="684" width="560" height="26" rx="6" fill="white"/>
+    <text x="544" y="703" class="body" fill="#465878">The agent gets the command to run before replying.</text>
+  </g>
+  <g id="takeaway">
+    <rect x="40" y="771" width="1120" height="123" rx="16" fill="#242c58"/>
+    <rect x="64" y="795" width="48" height="48" rx="12" fill="#3c487d"/>
+    <path transform="translate(74.5 805.5) scale(1.125)" d="M6 3v13m0 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM6 16c0-7 12-1 12-8m0-6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" fill="none" stroke="#8cead8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="132" y="809" class="label" fill="#9cf2df">A different goal in the same session</text>
+    <text x="132" y="840" class="body" fill="white">Run new-lane --session ID to move the current prompt and its descendants into a new active lane.</text>
+    <text x="132" y="867" class="body" fill="white">The prompt becomes the root. If it already starts a lane, nothing moves.</text>
+  </g>
+</svg>

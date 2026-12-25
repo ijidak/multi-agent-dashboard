@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1097" width="1200" height="1097" role="img" aria-labelledby="title description" lang="en">
+  <title id="title">Marking a swimlane done archives it</title>
+  <desc id="description">Copy Done Prompt puts an instruction on the clipboard. Paste it into an agent. The hooks skip this turn, while the agent runs swimlanes.py done with the lane name. The script sets status to done and records doneAt. On reload the same lane appears under Archived. Reopen sets status to active and clears doneAt.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    .title { font-size: 37px; font-weight: 700; letter-spacing: -1px; }
+    .heading { font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
+    .label { font-size: 20px; font-weight: 650; }
+    .body { font-size: 19px; }
+    .small { font-size: 17px; }
+    .tag { font-size: 15px; font-weight: 700; letter-spacing: 1.6px; }
+    .code, .key { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+    .key { font-weight: 700; }
+  </style>
+  <g id="heading">
+    <rect x="0" y="0" width="1200" height="1097" rx="0" fill="#f6f8fe"/>
+    <path d="M0 0H1200" fill="none" stroke="#5745d6" stroke-width="10"/>
+    <g transform="translate(42 27) skewX(-18)">
+    <rect x="6" y="3" width="23" height="7" rx="3.5" fill="#5c50ec"/>
+    <rect x="13" y="12.5" width="23" height="7" rx="3.5" fill="#3a87fc"/>
+    <rect x="9" y="22" width="20" height="7" rx="3.5" fill="#11aca8"/>
+    </g>
+    <text x="89" y="49" class="tag" fill="#182442">SWIMLANES</text>
+    <text x="224" y="49" class="tag" fill="#91a2bc">/</text>
+    <text x="250" y="49" class="tag" fill="#5745d6">SEQUENCE   /   ARCHIVING</text>
+    <text x="1160" y="49" class="key" fill="#465878" text-anchor="end">04  /  06</text>
+    <text x="40" y="106" class="title" fill="#182442">Marking a swimlane done archives it</text>
+  </g>
+  <g id="timeline">
+    <rect x="40" y="138" width="1120" height="782" rx="17" fill="white" stroke="#d8e0f1" stroke-width="1.5"/>
+    <path d="M160 221V899" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="61" y="154" width="198" height="73" rx="12" fill="#e5f0ff"/>
+    <path transform="translate(149 164) scale(0.9167)" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="160" y="211" class="label" fill="#205bba" text-anchor="middle">You</text>
+    <path d="M153 900h14" fill="none" stroke="#205bba" stroke-width="3"/>
+    <path d="M380 221V899" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="281" y="154" width="198" height="73" rx="12" fill="#e5f0ff"/>
+    <path transform="translate(369 164) scale(0.9167)" d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2 9h20M6 6h.3m3 0h.3" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="380" y="211" class="label" fill="#205bba" text-anchor="middle">Dashboard</text>
+    <path d="M373 900h14" fill="none" stroke="#205bba" stroke-width="3"/>
+    <path d="M600 221V899" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="501" y="154" width="198" height="73" rx="12" fill="#e5f0ff"/>
+    <path transform="translate(589 164) scale(0.9167)" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6" fill="none" stroke="#205bba" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="600" y="211" class="label" fill="#205bba" text-anchor="middle">Agent app</text>
+    <path d="M593 900h14" fill="none" stroke="#205bba" stroke-width="3"/>
+    <path d="M820 221V899" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="721" y="154" width="198" height="73" rx="12" fill="#efedff"/>
+    <path transform="translate(809 164) scale(0.9167)" d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4" fill="none" stroke="#5745d6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="820" y="211" class="key" fill="#5745d6" text-anchor="middle">swimlanes.py</text>
+    <path d="M813 900h14" fill="none" stroke="#5745d6" stroke-width="3"/>
+    <path d="M1040 221V899" fill="none" stroke="#b4c3da" stroke-width="2" stroke-dasharray="6 7"/>
+    <rect x="941" y="154" width="198" height="73" rx="12" fill="#dcf8f0"/>
+    <path transform="translate(1029 164) scale(0.9167)" d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6" fill="none" stroke="#007763" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1040" y="211" class="key" fill="#007763" text-anchor="middle">swimlanes.html</text>
+    <path d="M1033 900h14" fill="none" stroke="#007763" stroke-width="3"/>
+  </g>
+  <g id="step-1">
+    <text x="71" y="283" class="tag" fill="#465878" text-anchor="middle">01</text>
+    <path d="M160 286 L366 286" fill="none" stroke="#205bba" stroke-width="2.5"/>
+    <path d="M378 286 L366 292.5 L366 279.5Z" fill="#205bba" stroke="none" stroke-width="0"/>
+    <circle cx="160" cy="286" r="4.5" fill="#205bba"/>
+    <text x="270" y="274" class="label" fill="#205bba" text-anchor="middle">Copy Done Prompt</text>
+    <rect x="443" y="263" width="657" height="26" rx="6" fill="white"/>
+    <text x="453" y="282" class="body" fill="#465878">Choose the circled check on an active lane.</text>
+  </g>
+  <g id="step-2">
+    <text x="71" y="358" class="tag" fill="#465878" text-anchor="middle">02</text>
+    <path d="M380 361 L174 361" fill="none" stroke="#205bba" stroke-width="2.5" stroke-dasharray="7 5"/>
+    <path d="M162 361 L174 354.5 L174 367.5Z" fill="#205bba" stroke="none" stroke-width="0"/>
+    <circle cx="380" cy="361" r="4.5" fill="#205bba"/>
+    <text x="270" y="349" class="label" fill="#205bba" text-anchor="middle">Copy to clipboard</text>
+    <rect x="443" y="338" width="662" height="26" rx="6" fill="white"/>
+    <text x="453" y="357" class="body" fill="#465878">The browser copies text. The lane is still active.</text>
+  </g>
+  <g id="step-3">
+    <text x="71" y="433" class="tag" fill="#465878" text-anchor="middle">03</text>
+    <path d="M160 436 L586 436" fill="none" stroke="#205bba" stroke-width="2.5"/>
+    <path d="M598 436 L586 442.5 L586 429.5Z" fill="#205bba" stroke="none" stroke-width="0"/>
+    <circle cx="160" cy="436" r="4.5" fill="#205bba"/>
+    <rect x="230" y="401" width="300" height="31" rx="0" fill="white"/>
+    <text x="380" y="424" class="label" fill="#205bba" text-anchor="middle">Paste the instruction</text>
+    <rect x="624" y="400" width="515" height="52" rx="6" fill="white"/>
+    <text x="634" y="420" class="body" fill="#465878">First line of the copied prompt</text>
+    <text x="634" y="444" class="body" fill="#465878">Mark this swimlane done: &lt;name&gt;</text>
+  </g>
+  <g id="step-4">
+    <text x="71" y="520" class="tag" fill="#465878" text-anchor="middle">04</text>
+    <path d="M600 523 L806 523" fill="none" stroke="#205bba" stroke-width="2.5"/>
+    <path d="M818 523 L806 529.5 L806 516.5Z" fill="#205bba" stroke="none" stroke-width="0"/>
+    <circle cx="600" cy="523" r="4.5" fill="#205bba"/>
+    <text x="710" y="511" class="key" fill="#205bba" text-anchor="middle">done NAME</text>
+    <rect x="101" y="487" width="480" height="52" rx="6" fill="white"/>
+    <text x="111" y="507" class="body" fill="#465878">The hooks skip this prompt and reply.</text>
+    <text x="111" y="531" class="body" fill="#465878">The agent runs the command by lane name.</text>
+  </g>
+  <g id="step-5">
+    <rect x="51" y="561" width="1098" height="86" rx="10" fill="#edf9f6" opacity=".87"/>
+    <text x="71" y="614" class="tag" fill="#465878" text-anchor="middle">05</text>
+    <path d="M820 617 L1026 617" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M1038 617 L1026 623.5 L1026 610.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <circle cx="820" cy="617" r="4.5" fill="#5745d6"/>
+    <text x="930" y="605" class="label" fill="#5745d6" text-anchor="middle">Save the lane</text>
+    <text x="111" y="601" class="label" fill="#182442">Set status to done and doneAt to the event time.</text>
+    <text x="111" y="625" class="body" fill="#465878">Keep the same sessions and nodes in the same HTML file.</text>
+  </g>
+  <g id="step-6">
+    <text x="71" y="704" class="tag" fill="#465878" text-anchor="middle">06</text>
+    <path d="M1040 707 L394 707" fill="none" stroke="#007763" stroke-width="2.5" stroke-dasharray="7 5"/>
+    <path d="M382 707 L394 700.5 L394 713.5Z" fill="#007763" stroke="none" stroke-width="0"/>
+    <circle cx="1040" cy="707" r="4.5" fill="#007763"/>
+    <rect x="560" y="672" width="300" height="31" rx="0" fill="white"/>
+    <text x="710" y="695" class="label" fill="#007763" text-anchor="middle">Reload, then open Archived</text>
+    <rect x="101" y="671" width="244" height="52" rx="6" fill="white"/>
+    <text x="111" y="691" class="body" fill="#465878">Refresh or revisit a tab</text>
+    <text x="111" y="715" class="body" fill="#465878">loaded 30+ seconds ago.</text>
+  </g>
+  <g id="step-7">
+    <rect x="51" y="740" width="1098" height="86" rx="10" fill="#f2f1ff" opacity=".87"/>
+    <text x="71" y="793" class="tag" fill="#465878" text-anchor="middle">07</text>
+    <path d="M600 796 L806 796" fill="none" stroke="#205bba" stroke-width="2.5"/>
+    <path d="M818 796 L806 802.5 L806 789.5Z" fill="#205bba" stroke="none" stroke-width="0"/>
+    <circle cx="600" cy="796" r="4.5" fill="#205bba"/>
+    <text x="710" y="784" class="key" fill="#205bba" text-anchor="middle">reopen NAME</text>
+    <text x="111" y="780" class="label" fill="#182442">Optional · Bring the lane back</text>
+    <text x="111" y="804" class="body" fill="#465878">Use the same lane name.</text>
+  </g>
+  <g id="step-8">
+    <text x="71" y="875" class="tag" fill="#465878" text-anchor="middle">08</text>
+    <path d="M820 878 L1026 878" fill="none" stroke="#5745d6" stroke-width="2.5"/>
+    <path d="M1038 878 L1026 884.5 L1026 871.5Z" fill="#5745d6" stroke="none" stroke-width="0"/>
+    <circle cx="820" cy="878" r="4.5" fill="#5745d6"/>
+    <text x="930" y="866" class="label" fill="#5745d6" text-anchor="middle">Save the lane</text>
+    <rect x="101" y="855" width="668" height="26" rx="6" fill="white"/>
+    <text x="111" y="874" class="body" fill="#465878">Set status to active and doneAt to null. Reload to see it in Active.</text>
+  </g>
+  <g id="takeaway">
+    <rect x="40" y="942" width="1120" height="123" rx="16" fill="#242c58"/>
+    <rect x="64" y="966" width="48" height="48" rx="12" fill="#3c487d"/>
+    <path transform="translate(74.5 976.5) scale(1.125)" d="M2 4h20v5H2zM4 9v12h16V9m-11 4h6" fill="none" stroke="#8cead8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="132" y="980" class="label" fill="#9cf2df">Active and Archived are two views of the same records.</text>
+    <text x="132" y="1011" class="body" fill="white">The dashboard shows a lane in Archived when its status is done. There is no separate archive file.</text>
+    <text x="132" y="1038" class="body" fill="white">A new prompt in a session whose latest lane is done starts a new lane. Reopening is a separate action.</text>
+  </g>
+</svg>
