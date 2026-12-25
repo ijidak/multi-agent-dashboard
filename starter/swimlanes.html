@@ -248,7 +248,7 @@ kbd { font: 12px/21px var(--sans); min-width: 22px; padding: 0 5px; text-align: 
 .columns, .row {
   --indent: min(calc(var(--depth, 0) * 5px), 25cqw);
   display: grid; align-items: center;
-  grid-template-columns: calc(44px + var(--indent)) 164px minmax(0, 1fr) 17% 168px 40px 40px;
+  grid-template-columns: calc(44px + var(--indent)) 164px minmax(0, 1fr) 17% 168px var(--done-size, 40px) 40px;
   padding-right: 16px;
 }
 .columns { flex: none; height: 42px; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--nested); }
@@ -296,6 +296,8 @@ mark { border-radius: 3px; background: var(--match-word); color: var(--ink); }
 .done { grid-area: done; }
 .copy { grid-area: copy; }
 .done, .copy { justify-self: center; position: relative; }
+.can-mark { --done-size: 74px; }
+.can-mark .done { display: flex; gap: 2px; justify-self: end; }
 
 .act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 9px;
@@ -317,6 +319,21 @@ mark { border-radius: 3px; background: var(--match-word); color: var(--ink); }
 .act .label > .now { visibility: hidden; }
 .act.said .label > .now { visibility: visible; }
 .act.said .label > .was { visibility: hidden; }
+
+/* ---------------------------------------------------------------- marking swimlanes done */
+.toast { position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 11px 18px; border-radius: 10px; background: var(--ink); color: var(--surface); text-wrap: pretty; }
+.toast:empty { display: none; }
+.choose { width: min(520px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 14px; background: var(--surface); color: var(--ink-2); box-shadow: var(--shadow), 0 16px 48px rgb(0 0 0 / .22); }
+.choose::backdrop { background: rgb(10 14 30 / .45); }
+.choose h2 { margin-bottom: 10px; font-size: 18px; font-weight: 650; color: var(--ink); }
+.choose p { margin-bottom: 12px; text-wrap: pretty; }
+.choose .wrong { color: var(--ink); font-weight: 600; }
+.choose .where { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 8px 8px 8px 12px; border-radius: 8px; background: var(--code); color: var(--ink); }
+.choose .where code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.choose .act:hover { box-shadow: none; }
+.choose .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.choose .buttons button { height: 36px; padding: 0 16px; border-radius: 8px; font-weight: 600; }
+.choose .buttons .main-act { background: var(--primary); color: var(--on-primary); }
 
 /* ---------------------------------------------------------------- empty folder */
 .empty { display: grid; place-content: center; justify-items: center; min-height: 100%; padding: 40px 24px; text-align: center; color: var(--ink-2); }
@@ -404,7 +421,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .row, .row.child {
     --indent: min(calc(var(--depth) * 5px), 30cqw);
     grid-template: "chev who date done copy" 28px "chev goal turn done copy" minmax(28px, auto) /
-                   calc(36px + var(--indent)) minmax(0, 1fr) minmax(144px, auto) 36px 36px;
+                   calc(36px + var(--indent)) minmax(0, 1fr) minmax(144px, auto) var(--done-size, 36px) 36px;
     padding: 9px 8px 10px 0; contain-intrinsic-size: auto 56px;
   }
   .chev { align-self: start; margin-top: -2px; }
@@ -424,7 +441,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .finder { gap: 6px; }
   .row, .row.child {
     grid-template-areas: "chev who date date date" "chev goal goal goal goal" "chev turn turn done copy";
-    grid-template-columns: calc(32px + var(--indent)) minmax(0, 1fr) auto 36px 36px;
+    grid-template-columns: calc(32px + var(--indent)) minmax(0, 1fr) auto var(--done-size, 36px) 36px;
     grid-template-rows: 28px auto 36px; contain-intrinsic-size: auto 92px;
     padding: 10px 8px 5px 0;
   }
@@ -498,6 +515,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 3.200A1.6 1.6 0 0 0 9 2H3.600A1.6 1.6 0 0 0 2 3.600V9a1.6 1.6 0 0 0 1.2 1.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="m2.8 8.5 3.4 3.4 7-7.5"/></symbol>
   <symbol id="i-finish" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="m5.3 8.2 1.9 1.9 3.5-3.9"/></symbol>
+  <symbol id="i-reopen" viewBox="0 0 16 16"><path d="M5.500 2.500 2.500 5.500l3 3M2.500 5.500h7a4 4 0 0 1 0 8H6"/></symbol>
   <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.5 3.5"/></symbol>
   <symbol id="i-filter" viewBox="0 0 16 16"><path d="M1.5 4.5h3m3.5 0h6.5m-13 7H8m3.5 0h3"/><circle cx="6.25" cy="4.5" r="1.75"/><circle cx="9.75" cy="11.5" r="1.75"/></symbol>
   <symbol id="i-sort" viewBox="0 0 16 16"><path d="M4.500 2.500v11M2 11l2.500 2.500L7 11M9.500 4H14M9.500 8H13M9.500 12h2"/></symbol>
@@ -584,6 +602,8 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   <section class="card pane" id="pane" aria-label="Reading pane" hidden></section>
 </main>
 <div class="sr" id="live" aria-live="polite"></div>
+<div class="toast" id="toast" role="status"></div>
+<dialog class="choose" id="choose" aria-labelledby="choose-title"></dialog>
 <noscript><p style="padding:24px">This page needs JavaScript to show your swimlanes. It runs only what is inside this file.</p></noscript>
 
 <!-- The data. swimlanes.py writes these two tags; see docs/data-format.md. -->
@@ -617,6 +637,14 @@ const Model = (() => {
       try { lanes.push(makeLane(JSON.parse(line))); } catch { unreadable += 1; }
     }
     return { lanes, unreadable };
+  }
+
+  /** The swimlanes in the text of a whole page. Stored text never has a <, so the next one ends the data. */
+  function lanesInPage(page) {
+    const tag = "<script type=\"application/x-ndjson\"" + " id=\"swimlane-data\">", from = page.indexOf(tag);
+    if (from < 0) throw new Error("Not a swimlanes page");
+    const data = page.slice(from + tag.length);
+    return readLanes(data.slice(0, data.indexOf("<"))).lanes;
   }
 
   function makeLane(raw) {
@@ -955,6 +983,31 @@ const Model = (() => {
   }
 
   /** The first line is fixed by docs/data-format.md: hooks look for it. */
+  /** A change for swimlanes.py to make, as a file for its pending folder. See docs/data-format.md. */
+  function changeFile(kind, name, date = new Date(), chance = Math.random()) {
+    const two = (value, size = 2) => String(value).padStart(size, "0"), ahead = -date.getTimezoneOffset(), off = Math.abs(ahead);
+    // Python 3.9 can't read a time that ends in Z.
+    const at = `${two(date.getFullYear(), 4)}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}.${two(date.getMilliseconds(), 3)}` +
+      `${ahead < 0 ? "-" : "+"}${two(Math.floor(off / 60))}:${two(off % 60)}`;
+    const moment = date.toISOString().replace(/[-:Z]/g, "") + "000"; // these names sort in the order things happened
+    return { at, file: `${moment}-page-${two(Math.floor(chance * 2 ** 32).toString(16), 8)}.json`, body: JSON.stringify({ at, type: kind, swimlaneName: name }) + "\n" };
+  }
+  /** Find a swimlane again. Its name changes once, when its real goal is set, but its first time stays. */
+  function sameLane(lanes, { name, timestamp }) {
+    const named = lanes.find(lane => lane.name === name), started = lanes.filter(lane => lane.root.timestamp === timestamp);
+    return named || (started.length === 1 ? started[0] : null);
+  }
+  /** Show changes that still wait in the pending folder, and return the ones to keep. Every writer applies
+      what is waiting, so a file saved well after a change already has it, or couldn't take it. */
+  function applyWaiting(lanes, changes, saved) {
+    return changes.filter(change => {
+      const lane = sameLane(lanes, change), at = Date.parse(change.at);
+      if (!lane || lane.done === change.done || !(saved < at + 10000)) return false;
+      lane.done = change.done;
+      lane.doneAt = change.done ? change.at : null;
+      return true;
+    });
+  }
   function donePrompt(name) {
     return `Mark this swimlane done: ${name}
 
@@ -1132,7 +1185,7 @@ Then confirm that it is marked done. Don't start any other work.
 
   return { text, list, readSettings, readLanes, newestFirst, oldestFirst, childrenOf, parentOf, hasChildren, descendantsOf, treeOf, keyOf,
     placeOf, finder,
-    rowsOf, kindOf, waitsOnPerson, codeBlock, nodeMarkdown, donePrompt, safeUrl, parseBlocks, parseInline,
+    rowsOf, kindOf, waitsOnPerson, codeBlock, nodeMarkdown, lanesInPage, changeFile, sameLane, applyWaiting, donePrompt, safeUrl, parseBlocks, parseInline,
     readQuery, searchText, matchesSearch, rangesOf, FILTERS, filterChoices, activeFilters, findMatches, waysTo };
 })();
 </script>
@@ -1227,20 +1280,162 @@ Then confirm that it is marked done. Don't start any other work.
     return el("button", { class: "act " + extra, type: "button", title: label, "aria-label": label, "data-act": action, tabindex: "-1" },
       icon(iconName), el("span", { class: "label" }, el("span", { class: "was" }, label), said));
   }
-  async function runCopy(button, lane, node) {
+  async function runCopy(button, lane, node, words = null) {
     const done = button.dataset.act === "copy-done";
-    const copied = await copyText(done ? Model.donePrompt(lane.name) : Model.nodeMarkdown(node));
+    const copied = await copyText(words ?? (done ? Model.donePrompt(lane.name) : Model.nodeMarkdown(node)));
     const use = button.querySelector("use"), said = button.querySelector(".now");
     said.textContent = copied ? "Copied" : "Not copied";
     use.setAttribute("href", copied ? "#i-check" : "#i-close");
     button.classList.add("said");
-    $("live").textContent = !copied ? "The browser blocked copying." : done ? "Done prompt copied. Paste it into your agent." : "Details copied.";
+    $("live").textContent = !copied ? "The browser blocked copying." : done ? "Done prompt copied. Paste it into your agent." : words ? "Copied." : "Details copied.";
     clearTimeout(button.timer);
     button.timer = setTimeout(() => {
       button.classList.remove("said");
       use.setAttribute("href", done ? "#i-finish" : "#i-copy");
       $("live").textContent = "";
     }, 1800);
+  }
+
+  /* ---------- marking swimlanes done ----------
+     The page never writes its own file, because an agent may be writing it. It leaves the change in the
+     tracker's pending folder, and the next writer applies it. See architecture/adrs/0018. */
+
+  // Only the live page, and only in a browser that can write to a folder: Chrome and Edge, not Safari or Firefox.
+  const CAN_MARK = location.protocol === "file:" && location.pathname.endsWith("/swimlanes.html") && typeof window.showDirectoryPicker === "function";
+  const WAITING = "swimlanes:waiting:" + location.pathname;
+  document.body.classList.toggle("can-mark", CAN_MARK);
+  let marking = false, chosen = null, toastTimer = 0;
+
+  function doneButtons(lane) {
+    const button = (label, iconName) => el("button", { class: "act", type: "button", title: label, "aria-label": label, "data-act": "mark", tabindex: "-1" },
+      icon(iconName), el("span", { class: "label" }, label));
+    return [CAN_MARK && (lane.done ? button("Reopen", "reopen") : button("Mark Done", "done")),
+      !lane.done && copyButton("Copy Done Prompt", "finish", "copy-done")].filter(Boolean);
+  }
+  function toast(words, long = false) {
+    $("toast").textContent = words;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $("toast").textContent = ""; }, long ? 12000 : 4000);
+  }
+
+  function waitingChanges() {
+    try { const found = JSON.parse(localStorage.getItem(WAITING)); return Array.isArray(found) ? found : []; } catch { return []; }
+  }
+  function keepWaiting(changes) {
+    try { if (changes.length) localStorage.setItem(WAITING, JSON.stringify(changes)); else localStorage.removeItem(WAITING); } catch { /* it shows again once an agent saves */ }
+  }
+  if (CAN_MARK) keepWaiting(Model.applyWaiting(lanes, waitingChanges(), Date.parse(document.lastModified)));
+
+  /** The browser remembers the folder here. What it is allowed to do there has to be asked for after each reload. */
+  function folders(mode, work) {
+    return new Promise((resolve, reject) => {
+      const opening = indexedDB.open("swimlanes", 1);
+      opening.onupgradeneeded = () => opening.result.createObjectStore("folders");
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        const base = opening.result;
+        try {
+          const change = base.transaction("folders", mode), asked = work(change.objectStore("folders"));
+          change.oncomplete = () => { base.close(); resolve(asked.result); };
+          change.onabort = () => { base.close(); reject(change.error); };
+        } catch (error) { base.close(); reject(error); }
+      };
+    });
+  }
+  const rememberedFolder = () => folders("readonly", store => store.get(location.pathname)).catch(() => null);
+  const rememberFolder = handle => folders("readwrite", store => store.put(handle, location.pathname)).catch(() => {});
+
+  /** The folder this page is in, as this computer writes it. */
+  function ownFolder() {
+    let path = location.pathname;
+    try { path = decodeURIComponent(path); } catch { /* show it as it is */ }
+    path = path.slice(0, path.lastIndexOf("/"));
+    return /^\/[A-Za-z]:/.test(path) ? path.slice(1).replaceAll("/", "\\") : path;
+  }
+  /** Explain what to choose, then let the browser ask. Null means that the person changed their mind. */
+  function chooseFolder(wrong) {
+    return new Promise(resolve => {
+      const box = $("choose"), path = ownFolder(), mac = /Mac/.test(navigator.platform);
+      const copy = copyButton("Copy", "copy", "copy-path");
+      copy.tabIndex = 0;
+      copy.addEventListener("click", () => runCopy(copy, null, null, path));
+      let picked = null;
+      box.replaceChildren(
+        el("h2", { id: "choose-title" }, "Choose your swimlanes folder"),
+        wrong ? el("p", { class: "wrong" }, wrong) : "",
+        el("p", {}, "To mark swimlanes done from here, this page needs your permission to save in its own folder. Choose this one:"),
+        el("div", { class: "where" }, el("code", {}, path), copy),
+        el("p", {}, mac ? "To get there quickly, copy it, press Shift\u2011Command\u2011G in the next window and paste." : "To get there quickly, copy it and paste it into the next window."),
+        el("p", {}, "You choose the folder once. After the page reloads, your browser may ask again. If it offers \u201cAllow on every visit\u201d, choose that and it stops asking."),
+        el("div", { class: "buttons" }, el("button", { type: "button", onclick: () => box.close() }, "Cancel"),
+          el("button", { class: "main-act", type: "button", autofocus: true, onclick: async () => {
+            try { picked = await window.showDirectoryPicker({ id: "swimlanes", mode: "readwrite" }); } catch (error) {
+              if (error.name === "AbortError") return; // they closed the browser's window, so this one stays open
+              toast("The browser couldn\u2019t open the folder: " + error.message, true);
+            }
+            box.close();
+          } }, "Choose Folder")));
+      box.onclose = () => resolve(picked);
+      box.showModal();
+    });
+  }
+  $("choose").addEventListener("keydown", event => event.stopPropagation()); // Escape closes only this
+
+  /** The swimlanes in a folder's live file as they are now, or null if it isn't the tracker's folder. */
+  async function readFolder(handle) {
+    try {
+      const file = await (await handle.getFileHandle("swimlanes.html")).getFile();
+      return Model.lanesInPage(await file.text());
+    } catch { return null; }
+  }
+
+  /** Mark an active swimlane done, or reopen a finished one. */
+  async function mark(lane) {
+    if (marking) return;
+    marking = true; // the page doesn't reload while the browser's own windows are open
+    try {
+      const done = !lane.done, who = { name: lane.name, timestamp: lane.root.timestamp };
+      let handle = chosen || await rememberedFolder(), wrong = "", now = null;
+      for (;;) {
+        if (!handle) handle = await chooseFolder(wrong);
+        if (!handle) return;
+        if (await handle.queryPermission({ mode: "readwrite" }) !== "granted" && await handle.requestPermission({ mode: "readwrite" }) !== "granted") {
+          toast("Nothing changed, because the browser wasn\u2019t allowed to save. If you did allow it, click the button again.", true);
+          return;
+        }
+        const there = await readFolder(handle);
+        now = there && Model.sameLane(there, who);
+        if (now) break;
+        wrong = there ? `This swimlane isn\u2019t in \u201c${handle.name}\u201d.` : `\u201c${handle.name}\u201d isn\u2019t the swimlanes folder.`;
+        handle = chosen = null;
+      }
+      if (handle !== chosen) { chosen = handle; await rememberFolder(handle); }
+
+      const change = Model.changeFile(done ? "done" : "reopen", now.name);
+      const pending = await handle.getDirectoryHandle("pending", { create: true });
+      const writing = await (await pending.getFileHandle(change.file, { create: true })).createWritable();
+      await writing.write(change.body);
+      await writing.close();
+
+      keepWaiting([...waitingChanges().filter(item => item.timestamp !== who.timestamp), { ...who, done, at: change.at }]);
+      lane.done = done;
+      lane.doneAt = done ? change.at : null;
+      showChanged();
+      toast(done ? "Marked done. It\u2019s in Archived." : "Reopened. It\u2019s in Active.");
+    } catch (error) {
+      toast("Nothing changed. The browser couldn\u2019t save: " + error.message, true);
+    } finally {
+      marking = false;
+      whenCalm();
+    }
+  }
+  /** Draw the list again without losing the place. The keyboard goes to the row that took the old one's place. */
+  function showChanged() {
+    const box = $("list"), index = rowAt(state.current), top = box.scrollTop, had = drawn();
+    refresh(Math.max(FULL, had));
+    box.scrollTop = top;
+    const row = state.rows[Math.min(Math.max(index, 0), state.rows.length - 1, drawn() - 1)];
+    if (row) setCurrent(row.key);
   }
 
   /* ---------- the list ---------- */
@@ -1310,7 +1505,7 @@ Then confirm that it is marked done. Don't start any other work.
         isRoot && lane.nodes.length > 1 ? el("span", { class: "turns", title: count(lane.nodes.length, "node") }, String(lane.nodes.length)) : null),
       el("span", { class: "goal", role: "gridcell", title: goal }, ...(found ? marked(goal) : [goal])),
       turnCell(lane, node),
-      isRoot && !lane.done ? el("span", { class: "done", role: "gridcell" }, copyButton("Copy Done Prompt", "finish", "copy-done")) : null,
+      isRoot && (CAN_MARK || !lane.done) ? el("span", { class: "done", role: "gridcell" }, ...doneButtons(lane)) : null,
       el("time", { class: "date", role: "gridcell", datetime: text(node.timestamp), title: when(node.timestamp, true) }, when(node.timestamp)),
       el("span", { class: "copy", role: "gridcell" }, copyButton("Copy Details", "copy", "copy-details")));
     return row;
@@ -1418,6 +1613,7 @@ Then confirm that it is marked done. Don't start any other work.
         el("button", { class: "act", type: "button", onclick: clearAll }, searched && filtered ? "Clear the search and filters" : searched ? "Clear the search" : "Clear the filters"));
     }
     if (state.folder === "archived") {
+      if (CAN_MARK) return says("Nothing archived yet", el("p", {}, "When a swimlane is finished, click ", bold("Mark Done"), " on its row, and it moves here."));
       return says("Nothing archived yet", el("p", {}, "When a swimlane is finished, click ", bold("Copy Done Prompt"),
         " on its row and paste it into your agent. The agent marks it done, and it moves here."));
     }
@@ -1543,10 +1739,10 @@ Then confirm that it is marked done. Don't start any other work.
     fact("Swimlane status", lane.done ? "Done" + (lane.doneAt ? " " + when(lane.doneAt) : "") : "Active");
     fact(lane.sessions.length === 1 ? "Session" : "Sessions", ...lane.sessions.flatMap(item => [text(item.surface) || text(item.agent) || "Unknown app", el("dd", { class: "path" }, text(item.id))]));
 
-    const tools = el("div", { class: "tools" }, isRoot && !lane.done ? copyButton("Copy Done Prompt", "finish", "copy-done") : null, copyButton("Copy Details", "copy", "copy-details"));
+    const tools = el("div", { class: "tools" }, ...(isRoot ? doneButtons(lane) : []), copyButton("Copy Details", "copy", "copy-details"));
     for (const button of tools.children) {
       button.tabIndex = 0;
-      button.addEventListener("click", () => runCopy(button, lane, node));
+      button.addEventListener("click", () => button.dataset.act === "mark" ? mark(lane) : runCopy(button, lane, node));
     }
     pane.replaceChildren(
       el("header", { class: "head is-" + which }, avatar(which),
@@ -1748,6 +1944,7 @@ Then confirm that it is marked done. Don't start any other work.
     setCurrent(item.key, !button);
     if (!button) openPane(item.key);
     else if (button.dataset.act === "toggle") toggle(index, !state.expanded.has(item.key), event.shiftKey);
+    else if (button.dataset.act === "mark") mark(item.lane);
     else runCopy(button, item.lane, item.node);
   });
 
@@ -1955,7 +2152,7 @@ Then confirm that it is marked done. Don't start any other work.
   const typesIn = target => target instanceof Element && target.closest("input, select, textarea");
   function busy() {
     const box = document.activeElement || document.body, selection = getSelection();
-    return back.pressed || (back.typed && Boolean(typesIn(box))) || (!selection.isCollapsed && selection.toString() !== "") ||
+    return marking || back.pressed || (back.typed && Boolean(typesIn(box))) || (!selection.isCollapsed && selection.toString() !== "") ||
       (box.tagName === "INPUT" && box.selectionStart !== box.selectionEnd);
   }
   /** Reload after a short pause in what the person is doing. If they are busy, the next thing they do asks again. */

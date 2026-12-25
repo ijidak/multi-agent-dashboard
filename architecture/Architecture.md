@@ -86,6 +86,9 @@ that has to wait for the next writer.
    they are.
 4. Write a temporary file, swap it in with `os.replace`, delete the applied pending files and unlock.
 
+Mark Done and Reopen on the page leave their change in `pending/` too, so they never touch the page file or the
+lock ([ADR 0018](adrs/0018-marking-done-on-the-page.md)).
+
 A process that dies at any point leaves either the old page or the new one, never part of one. If it
 dies before deleting a pending file, applying that file again changes nothing. Reading takes no lock.
 

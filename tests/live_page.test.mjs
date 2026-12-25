@@ -4,7 +4,7 @@
 // Set CHROME to the browser's path if it isn't found. Everything happens in temporary folders.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
@@ -333,4 +333,142 @@ test("a large history reloads in under two seconds with your place kept", { skip
   const ready = await page.run(() => performance.getEntriesByType("navigation")[0].loadEventEnd);
   console.log(`# ready ${Math.round(ready)} ms after a reload`);
   assert.ok(ready < (process.env.CI ? 6000 : 2000), `ready after ${Math.round(ready)} ms`);
+});
+
+/** Headless Chrome can't show its folder window, so this stands in for it. It keeps what the page writes. */
+const lendFolder = (page, name = "agent-swimlanes") => page.run((label, html) => {
+  window.written = [];
+  window.picked = 0;
+  const pending = { getFileHandle: async file => ({ createWritable: async () => {
+    let body = "";
+    return { write: async part => { body += part; }, close: async () => { window.written.push({ file, body }); } };
+  } }) };
+  window.showDirectoryPicker = async () => {
+    window.picked += 1;
+    return {
+      name: label, queryPermission: async () => window.refuse ? "prompt" : "granted", requestPermission: async () => "denied",
+      getFileHandle: async () => ({ getFile: async () => ({ text: async () => html }) }),
+      getDirectoryHandle: async (folder, options) => { if (folder !== "pending" || !options.create) throw new Error(folder); return pending; },
+    };
+  };
+}, name, readFileSync(live, "utf8"));
+const toast = page => page.run(() => document.getElementById("toast").textContent);
+async function says(page, words) {
+  for (let tries = 0; tries < 100 && !words.test(await toast(page)); tries += 1) await later(50);
+  assert.match(await toast(page), words);
+}
+/** The page looks for a remembered folder before it asks for one. */
+async function asks(page) {
+  for (let tries = 0; tries < 100 && !await page.run(() => document.getElementById("choose").open); tries += 1) await later(50);
+  assert.ok(await page.run(() => document.getElementById("choose").open), "it asks for the folder");
+}
+/** Put what the page wrote into the real pending folder, as the browser would. */
+async function deliver(page) {
+  mkdirSync(join(home, "pending"), { recursive: true });
+  for (const { file, body } of await page.run(() => window.written)) writeFileSync(join(home, "pending", file), body);
+}
+const counts = page => page.run(() => [...document.querySelectorAll(".folder .count")].map(item => Number(item.textContent)));
+
+test("Mark Done and Reopen leave changes that the next writer applies", { skip }, async () => {
+  const page = await open();
+  const words = "nightly stock count", [active, archived] = await counts(page);
+  await lendFolder(page);
+  await page.click('.row [data-act="mark"]', await rowOf(page, words));
+  await asks(page);
+  assert.ok(await page.run(home => document.querySelector("#choose code").textContent.endsWith(home), home.split(/[\\/]/).pop()), "it names its own folder");
+  await page.click(".main-act");
+  await says(page, /Marked done/);
+  assert.deepEqual(await counts(page), [active - 1, archived + 1]);
+  assert.equal(await rowOf(page, words), -1);
+  await deliver(page);
+
+  // Nothing has been saved since, so the file still says active. The page remembers.
+  await clickRefresh(page);
+  assert.deepEqual(await counts(page), [active - 1, archived + 1]);
+  assert.match(swimlanes("list", "--done"), /build-a-nightly-stock-count/, "agents see it at once");
+
+  prompt("another-session", "Something new");
+  assert.deepEqual(readdirSync(join(home, "pending")), []);
+  await clickRefresh(page);
+  assert.deepEqual(await counts(page), [active, archived + 1]);
+
+  await lendFolder(page);
+  await page.click(".folder", 1);
+  await page.click(".row .goal", await rowOf(page, words));
+  await page.click('.pane [data-act="mark"]');
+  await asks(page);
+  await page.click(".main-act");
+  await says(page, /Reopened/);
+  assert.equal(await heading(page), undefined, "it left this folder, so the pane closes");
+  await deliver(page);
+  prompt("another-session", "And more");
+  await clickRefresh(page);
+  assert.deepEqual(await counts(page), [active + 1, archived]);
+  assert.doesNotMatch(swimlanes("list", "--done"), /build-a-nightly-stock-count/);
+  assert.deepEqual(page.problems, []);
+});
+
+test("marking asks for the folder once, and changes nothing without it", { skip }, async () => {
+  const page = await open(), before = await counts(page);
+  await lendFolder(page);
+  const first = '.row [data-act="mark"]';
+  await page.click(first);
+  await asks(page);
+  await page.press("Escape");
+  assert.equal(await page.run(() => document.getElementById("choose").open), false);
+  assert.deepEqual(await counts(page), before);
+
+  await page.run(() => { window.refuse = true; });
+  await page.click(first);
+  await asks(page);
+  await page.click(".main-act");
+  await says(page, /wasn.t allowed/);
+  assert.deepEqual(await counts(page), before);
+  assert.deepEqual(await page.run(() => window.written), []);
+
+  // Coming back from the browser's own window doesn't reload the page in the middle of a change.
+  await page.run(() => { window.refuse = false; });
+  await page.click(first);
+  await asks(page);
+  await age(page, 60);
+  await mark(page);
+  await comeBack(page);
+  assert.equal(await wasReloaded(page, 900), false);
+  await page.press("Escape");
+  assert.ok(await wasReloaded(page), "it catches up afterwards");
+
+  await lendFolder(page);
+  await page.click(first);
+  await asks(page);
+  await page.click(".main-act");
+  await says(page, /Marked done/);
+  await page.click(first);
+  await says(page, /Marked done/);
+  for (let tries = 0; tries < 100 && await page.run(() => window.written.length) < 2; tries += 1) await later(50);
+  assert.equal(await page.run(() => window.picked), 1);
+  assert.deepEqual(await counts(page), [before[0] - 2, before[1] + 2]);
+  assert.deepEqual(page.problems, []);
+});
+
+test("a folder that isn't the tracker's is refused", { skip }, async () => {
+  const page = await open();
+  await lendFolder(page, "Downloads");
+  await page.run(() => {
+    const real = window.showDirectoryPicker;
+    window.showDirectoryPicker = async () => ({ ...await real(), getFileHandle: async () => { throw new Error("no such file"); } });
+  });
+  await page.click('.row [data-act="mark"]');
+  await asks(page);
+  await page.click(".main-act");
+  for (let tries = 0; tries < 100 && !await page.run(() => document.querySelector("#choose .wrong")); tries += 1) await later(50);
+  assert.match(await page.run(() => document.querySelector("#choose .wrong").textContent), /Downloads.+isn.t the swimlanes folder/);
+  assert.deepEqual(await page.run(() => window.written), []);
+});
+
+test("a copy, and a browser that can't write to folders, keep only Copy Done Prompt", { skip }, async () => {
+  const buttons = page => page.run(() => [...document.querySelectorAll(".row:first-child .done .act")].map(button => button.title));
+  assert.deepEqual(await buttons(await open()), ["Mark Done", "Copy Done Prompt"]);
+  const copy = join(home, "copy.html");
+  copyFileSync(live, copy);
+  assert.deepEqual(await buttons(await open({}, copy)), ["Copy Done Prompt"]);
 });

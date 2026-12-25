@@ -249,3 +249,35 @@ test("the way to each match is expanded, and nothing else", () => {
   assert.deepEqual(names(Model.rowsOf(one, Model.waysTo(matches))), ["0:root", "1:a", "2:a1", "1:b"]);
   assert.equal(Model.waysTo(Model.findMatches([one], Model.readQuery("goal:root"))).size, 0);
 });
+
+test("a change for the pending folder has a name that sorts by time and a time Python can read", () => {
+  const first = Model.changeFile("done", "a-lane", new Date("2026-03-04T05:06:07.089Z"), 0.5);
+  const second = Model.changeFile("reopen", "a-lane", new Date("2026-03-04T05:06:07.090Z"), 0);
+  assert.equal(first.file, "20260304T050607.089000-page-80000000.json");
+  assert.ok(first.file < second.file);
+  assert.match(first.at, /^2026-03-0\dT\d\d:\d\d:07\.089[+-]\d\d:\d\d$/);
+  assert.equal(Date.parse(first.at), Date.parse("2026-03-04T05:06:07.089Z"));
+  assert.deepEqual(JSON.parse(first.body), { at: first.at, type: "done", swimlaneName: "a-lane" });
+});
+
+test("a waiting change shows until the file has it, and never outlives a later save", () => {
+  const at = "2026-03-04T05:06:07.000+00:00", saved = Date.parse(at);
+  const lane = (name, done, timestamp = "2026-03-01T00:00:00+00:00") => ({ name, done, doneAt: null, root: { timestamp } });
+  const change = { name: "a", timestamp: "2026-03-01T00:00:00+00:00", done: true, at };
+  const waiting = lane("a", false), renamed = lane("b", false);
+  assert.deepEqual(Model.applyWaiting([waiting], [change], saved - 60000), [change]);
+  assert.deepEqual([waiting.done, waiting.doneAt], [true, at]);
+  assert.deepEqual(Model.applyWaiting([renamed], [change], saved), [change], "found by its first time after a new name");
+  assert.deepEqual(Model.applyWaiting([lane("a", true)], [change], saved + 60000), [], "the file has it");
+  const reopened = lane("a", false);
+  assert.deepEqual(Model.applyWaiting([reopened], [change], saved + 60000), [], "something else was saved later");
+  assert.equal(reopened.done, false);
+  assert.deepEqual(Model.applyWaiting([], [change], saved), []);
+});
+
+test("the swimlanes in a whole page can be read as text", () => {
+  const line = JSON.stringify({ swimlaneName: "a", status: "done", nodes: [{ name: "a", timestamp: "2026-03-01T00:00:00+00:00", goal: "x </script>" }] }).replaceAll("<", "\\u003c");
+  const page = `<html><script type="application/x-ndjson" id="swimlane-data">\n${line}\n</script><script>1 < 2</script></html>`;
+  assert.deepEqual(Model.lanesInPage(page).map(lane => [lane.name, lane.done, lane.root.goal]), [["a", true, "x </script>"]]);
+  assert.throws(() => Model.lanesInPage("<html></html>"));
+});

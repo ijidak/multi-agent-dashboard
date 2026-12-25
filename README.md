@@ -63,6 +63,8 @@ On Windows, use `py -3` in place of `python3`. The page is written to `build/pre
 - **Stay current:** the page loads new data when you come back to its tab. See [Your own dashboard](#your-own-dashboard).
 - **Find:** search, filter or sort from the bar at the top. See [Finding something](#finding-something).
 - **Copy Details:** the two overlapping squares copy one node as Markdown.
+- **Mark Done** and **Reopen:** in Chrome and Edge, the archive box marks a swimlane done, and the curved arrow
+  reopens a finished one. See [Marking swimlanes done](#marking-swimlanes-done).
 - **Copy Done Prompt:** the circled check copies a prompt to paste into your agent, which marks the
   swimlane done. Both copy buttons have full labels in the reading pane.
 - **Keyboard:** up and down move, right and left expand and collapse (with Shift, everything beneath),
@@ -126,6 +128,20 @@ every prompt and reply in full, so think before sharing it. It isn't updated aft
 page as it was is kept as `swimlanes.backup.html` in the same folder, until the next upgrade.
 
 If `open` picks the wrong browser, name one in the `BROWSER` environment variable.
+
+### Marking swimlanes done
+
+**Mark Done** moves a swimlane to Archived at once, and **Reopen** moves it back. No agent and no server is needed.
+
+- **The first time,** the page asks you to choose its own folder, `~/agent-swimlanes`, and shows the full path to copy.
+  Then the browser asks whether the page may save changes there. The page remembers the folder.
+- **After the page reloads,** the browser may ask again before your first change, but not for the ones after it. If it
+  offers "Allow on every visit", choose that and it stops asking. Chrome treats every HTML file opened from your disk as
+  one site, so that choice covers those files too. Skip it if you open HTML files you don't trust.
+- **How it is saved:** the page leaves a small file in `~/agent-swimlanes/pending`. The next prompt, reply or command
+  that saves puts it in the history. `swimlanes.py list` shows it straight away.
+- **Safari and Firefox** don't let a page save to a folder, so they show only Copy Done Prompt. So does a copy made
+  with `export`.
 
 ## What's here
 

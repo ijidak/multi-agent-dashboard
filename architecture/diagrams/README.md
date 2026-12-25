@@ -35,6 +35,9 @@ can still be recorded if the agent omitted the update.
 
 ## 4. Archiving and reopening
 
+In Chrome and Edge, **Mark Done** and **Reopen** on the page do the same without an agent, by leaving a change
+for the next writer ([ADR 0018](../adrs/0018-marking-done-on-the-page.md)). The diagram shows the other way:
+
 **Copy Done Prompt** puts instructions on the clipboard. After you paste them into an agent,
 the prompt hook records a skip flag in the session notes so this administrative turn adds no nodes.
 The agent runs `done NAME`. If you run the command directly, start at step 4. Run `reopen NAME` to
