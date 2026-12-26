@@ -104,8 +104,8 @@ attach it there:
 
 ## Finish or reopen
 
-Only the person decides that a swimlane is done. "Copy Done Prompt" in the dashboard gives them a prompt that
-starts with `Mark this swimlane done: NAME`. When you get it, run this, confirm it in one line, and do no
+Only the person decides that a swimlane is done. They usually click Mark Done on the page, which needs nothing
+from you. If a prompt starts with `Mark this swimlane done: NAME`, run this, confirm it in one line, and do no
 other work. Don't run `update`, because this turn isn't recorded.
 
 ```sh

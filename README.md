@@ -63,10 +63,9 @@ On Windows, use `py -3` in place of `python3`. The page is written to `build/pre
 - **Stay current:** the page loads new data when you come back to its tab. See [Your own dashboard](#your-own-dashboard).
 - **Find:** search, filter or sort from the bar at the top. See [Finding something](#finding-something).
 - **Copy Details:** the two overlapping squares copy one node as Markdown.
+  The reading pane has the same buttons with their names.
 - **Mark Done** and **Reopen:** in Chrome and Edge, the archive box marks a swimlane done, and the curved arrow
   reopens a finished one. See [Marking swimlanes done](#marking-swimlanes-done).
-- **Copy Done Prompt:** the circled check copies a prompt to paste into your agent, which marks the
-  swimlane done. Both copy buttons have full labels in the reading pane.
 - **Keyboard:** up and down move, right and left expand and collapse (with Shift, everything beneath),
   Enter opens, Escape closes, `/` goes to the search box.
 - **Colors:** blue is you, orange is Claude, green is Codex, purple is any other agent, yellow means
@@ -140,8 +139,8 @@ If `open` picks the wrong browser, name one in the `BROWSER` environment variabl
   one site, so that choice covers those files too. Skip it if you open HTML files you don't trust.
 - **How it is saved:** the page leaves a small file in `~/agent-swimlanes/pending`. The next prompt, reply or command
   that saves puts it in the history. `swimlanes.py list` shows it straight away.
-- **Safari and Firefox** don't let a page save to a folder, so they show only Copy Done Prompt. So does a copy made
-  with `export`.
+- **Safari and Firefox** don't let a page save to a folder, so they don't show these buttons. Neither does a copy made
+  with `export`. There, ask your agent to mark the swimlane done, or run `swimlanes.py done NAME`.
 
 ## What's here
 
@@ -307,7 +306,7 @@ On macOS, on 2026-12-24, in real sessions. "Not checked" means that nobody has l
 | A commit is recorded | Works | Not checked | Works | Not checked |
 | An unrelated goal starts a new swimlane | Works | Not checked | Not checked | Not checked |
 | Sub-agents add nothing | Works | Not checked | Not checked | Not checked |
-| The done prompt archives the swimlane | Works | Not checked | Not checked | Not checked |
+| Telling the agent `Mark this swimlane done: NAME` archives it | Works | Not checked | Not checked | Not checked |
 
 Outside the Claude Code terminal, "Works" is based on one session in each app. The automatic tests cover everything here
 except an agent setting a goal by itself, with sample input. [What has been tested](SETUP.md#what-has-been-tested) lists the other apps and systems.

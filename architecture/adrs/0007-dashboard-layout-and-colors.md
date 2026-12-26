@@ -4,6 +4,7 @@ Date: 2026-12-24
 Status: Accepted
 
 [ADR 0017](0017-dashboard-themes.md) updates the layout, interface colors and choice of theme.
+[ADR 0019](0019-one-button-marks-a-swimlane-done.md) removes Copy Done Prompt.
 
 ## Context
 The dashboard has to feel familiar to anyone who has used web email, stay uncluttered with hundreds of

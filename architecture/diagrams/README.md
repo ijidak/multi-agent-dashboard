@@ -35,16 +35,15 @@ can still be recorded if the agent omitted the update.
 
 ## 4. Archiving and reopening
 
-In Chrome and Edge, **Mark Done** and **Reopen** on the page do the same without an agent, by leaving a change
-for the next writer ([ADR 0018](../adrs/0018-marking-done-on-the-page.md)). The diagram shows the other way:
-
-**Copy Done Prompt** puts instructions on the clipboard. After you paste them into an agent,
-the prompt hook records a skip flag in the session notes so this administrative turn adds no nodes.
-The agent runs `done NAME`. If you run the command directly, start at step 4. Run `reopen NAME` to
-reverse the change. The dashboard keeps your current folder on reload. Open Archived to see
+In Chrome and Edge, **Mark Done** and **Reopen** show their change at once and leave it in `pending/`. The next
+writer puts it in the history ([ADR 0018](../adrs/0018-marking-done-on-the-page.md)). Open Archived to see
 finished lanes or Active to see reopened ones.
 
-![The done command records status and time. Archived displays the same lane on reload. Reopen clears the time and restores Active status.](04-archive-and-reopen.svg)
+`swimlanes.py done NAME` and `reopen NAME` save the same change directly, as in steps 5 and 8. An agent runs
+`done NAME` when a prompt starts with `Mark this swimlane done: NAME`. The prompt hook records a skip flag in the
+session notes, so that turn adds no nodes.
+
+![Mark Done leaves a change that the next writer saves with status and time. Archived displays the same lane. Reopen clears the time and restores Active status.](04-archive-and-reopen.svg)
 
 ## 5. Concurrent writes
 

@@ -1,7 +1,7 @@
 # ADR 0018: Marking a swimlane done on the page
 
 Date: 2026-12-24
-Status: Accepted
+Status: Accepted. [ADR 0019](0019-one-button-marks-a-swimlane-done.md) removes Copy Done Prompt.
 
 ## Context
 Marking a swimlane done meant copying a prompt into an agent. The owner wanted buttons on the page, without a

@@ -84,14 +84,6 @@ test("the fence is longer than any run of backticks in the prompt", () => {
   }
 });
 
-test("the done prompt starts with the fixed line", () => {
-  const lines = Model.donePrompt("2026-01-01-00-00-00-goal").split("\n");
-  assert.equal(lines[0], "Mark this swimlane done: 2026-01-01-00-00-00-goal");
-  assert.ok(lines.includes("python3 swimlanes.py done 2026-01-01-00-00-00-goal"));
-  assert.match(lines.join("\n"), /track-swimlanes skill/);
-  assert.match(lines.join("\n"), /confirm/);
-});
-
 test("only http and https addresses become links", () => {
   for (const bad of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html,x", "file:///etc/passwd", "vbscript:x", "//example.com", "nonsense"]) {
     assert.equal(Model.safeUrl(bad), null, bad);

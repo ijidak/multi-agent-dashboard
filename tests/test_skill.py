@@ -464,9 +464,7 @@ class TextTests(SkillTestCase):
         self.assertLessEqual(len([line for line in self.rule.split("\n")[1:-1] if line.strip()]), 10)
         self.assertNotIn("@", self.rule)  # Claude Code would take it for an import
 
-    def test_the_done_prompt_names_this_skill(self):
-        page = (ROOT / "starter" / "swimlanes.html").read_text(encoding="utf-8")
-        self.assertIn(swimlanes.DONE_LINE + "${name}\n\nUse your track-swimlanes skill", page)
+    def test_agents_are_told_what_the_done_line_means(self):
         for text in (self.skill, self.rule):
             self.assertIn(swimlanes.DONE_LINE.strip(), text)
 

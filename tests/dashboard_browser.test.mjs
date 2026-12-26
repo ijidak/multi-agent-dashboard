@@ -54,7 +54,6 @@ test("folders, order and whose turn it is", { skip }, async () => {
   assert.deepEqual(await page.run(() => [...document.querySelectorAll(".turn")].slice(0, 3).map(turn => turn.textContent)), ["Codex\u2019s turn", "Waiting on you", "Claude\u2019s turn"]);
   await page.click(".folder", 1);
   assert.equal((await goals(page)).length, 4);
-  assert.equal(await page.run(() => document.querySelectorAll('[data-act="copy-done"]').length), 0);
   assert.deepEqual(page.requests, [sample]);
   assert.deepEqual(page.problems, []);
 });
@@ -97,7 +96,7 @@ test("clicking a row opens a pane with every field, and the x closes it", { skip
   assert.equal(await height(), full);
 });
 
-test("both copy buttons put the right text on the clipboard", { skip }, async () => {
+test("Copy Details puts the right text on the clipboard", { skip }, async () => {
   const page = await browser.newPage(sample);
   const row = await rowOf(page, "nightly stock count");
   await page.click('.row [data-act="copy-details"]', row);
@@ -105,9 +104,6 @@ test("both copy buttons put the right text on the clipboard", { skip }, async ()
   assert.match(details, /^## swimlaneName\n/);
   assert.ok(details.includes("\n``````\n# Warehouse stock count"), "six backticks around a prompt that contains five");
   assert.equal(await page.run(n => document.querySelectorAll('.row [data-act="copy-details"]')[n].innerText.trim(), row), "Copied");
-  await page.click('.row [data-act="copy-done"]', row);
-  const done = (await page.clipboard()).split("\n");
-  assert.match(done[0], /^Mark this swimlane done: 2026-12-22-16-05-27-build-a-nightly-stock-count/);
   assert.equal(await pane(page), null, "copying doesn't open the pane");
   await page.click(".row .goal", row);
   await page.click('.pane [data-act="copy-details"]');
@@ -117,8 +113,8 @@ test("both copy buttons put the right text on the clipboard", { skip }, async ()
 test("copying still works where the browser blocks the clipboard interface", { skip }, async () => {
   const page = await browser.newPage(sample);
   await page.run(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("blocked")); });
-  await page.click('.row [data-act="copy-done"]', 0);
-  assert.match(await page.clipboard(), /^Mark this swimlane done: 2026-12-24/);
+  await page.click('.row [data-act="copy-details"]', 0);
+  assert.match(await page.clipboard(), /^## swimlaneName\n\n`2026-12-24/);
 });
 
 test("the keyboard moves, expands, opens and closes", { skip }, async () => {
@@ -145,7 +141,7 @@ test("the keyboard moves, expands, opens and closes", { skip }, async () => {
   await page.press("Home");
   await page.press("Tab");
   await page.press("Enter");
-  assert.match(await page.clipboard(), /^Mark this swimlane done: 2026-12-24/, "Tab reaches the row's own buttons");
+  assert.match(await page.clipboard(), /^## swimlaneName\n\n`2026-12-24/, "Tab reaches the row's own buttons");
 });
 
 test("stored text is shown as text and nothing in it runs", { skip }, async () => {
