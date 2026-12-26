@@ -487,7 +487,7 @@ test("a link opens its swimlane, and a reload keeps where you went next", { skip
 
   await page.click(".row .goal", await rowOf(page, "draw a new logo"));
   await clickRefresh(page);
-  assert.equal(await heading(page), "draw a new logo", "the link isn't followed again");
+  assert.equal(await heading(page), "draw a new logo", "the first link isn't followed again");
 
   // A finished swimlane is in the other folder, and a search could be hiding it.
   const { swimlaneName } = JSON.parse(swimlanes("show", "--session", "s1", "--json"));
@@ -504,4 +504,47 @@ test("a link opens its swimlane, and a reload keeps where you went next", { skip
   await later(200);
   assert.match(await toast(archived), /isn.t here/);
   assert.deepEqual([...page.problems, ...archived.problems], []);
+});
+
+test("the address names what is open, so a bookmark opens it again", { skip }, async () => {
+  const page = await open(), address = () => page.run(() => location.href), plain = await address();
+  // Chrome slows a tab that isn't in front, so bring this one back after opening another, and don't count on a fixed time.
+  const becomes = async (right, why) => {
+    for (const end = Date.now() + 5000; Date.now() < end && !right(await address()); ) await later(50);
+    assert.ok(right(await address()), `${why}: ${await address()}`);
+  };
+  const entries = await page.run(() => history.length);
+  assert.ok(!plain.includes("#"));
+
+  // A node inside a swimlane, not only a swimlane.
+  await page.click(".row .twist");
+  await page.click(".row.child .goal");
+  await becomes(now => now.startsWith(plain + "#"), "it names the node");
+  const bookmark = await address(), seen = await place(page);
+  const again = await browser.newPage(bookmark);
+  assert.equal((await place(again)).selected, seen.selected);
+  assert.equal(await again.run(() => location.href), bookmark);
+
+  // Each step with the arrow keys counts, and a reload straight after one doesn't lose it.
+  await page.send("Page.bringToFront");
+  await page.press("ArrowDown");
+  await clickRefresh(page);
+  const next = await address();
+  assert.notEqual(next, bookmark);
+  assert.equal((await place(await browser.newPage(next))).selected, (await place(page)).selected);
+
+  await page.send("Page.bringToFront");
+  // A bookmark opened in the same tab is followed, and nothing was added to the Back button.
+  await page.run(address => { location.href = address; }, bookmark);
+  await later(200);
+  assert.equal((await place(page)).selected, seen.selected);
+  assert.equal(await page.run(() => history.length), entries + 1, "only the bookmark itself");
+
+  // A link to nothing leaves the open node open, and the address goes back to naming it.
+  await page.run(() => { location.hash = "no-such-swimlane"; });
+  await becomes(now => now === bookmark, "it names the open node again");
+
+  await page.click("#pane .x");
+  await becomes(now => now === plain, "closing the pane takes the name off");
+  assert.deepEqual([...page.problems, ...again.problems], []);
 });

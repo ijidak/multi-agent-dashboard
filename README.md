@@ -145,7 +145,10 @@ If `open` picks the wrong browser, name one in the `BROWSER` environment variabl
 
 ### Linking to a swimlane
 
-Add `#` and the name of a swimlane or node to the page's address, and it opens there:
+The page's address always names the swimlane or node that is open in the reading pane. Bookmark it or copy it, and it
+opens there again. Closing the reading pane takes the name off. The folder, search and filters aren't part of the address.
+
+You can also write the address yourself. Add `#` and the name of a swimlane or node to the page's address, and it opens there:
 
 ```
 file:///Users/sam/agent-swimlanes/swimlanes.html#2026-01-31-09-30-00-fix-the-login-bug

@@ -1729,7 +1729,26 @@ const Model = (() => {
     }
   }
 
+  let addressing = 0;
+
+  /** Name what the reading pane shows at the end of the page's address, so that a bookmark or a copied address
+      opens it again. It replaces the address, so the Back button still leaves the page. See architecture/adrs/0022. */
+  function showAddress() {
+    clearTimeout(addressing);
+    addressing = 0;
+    const name = state.reading ? text(state.reading.node.name) : "";
+    const address = location.href.split("#")[0] + (name && "#" + encodeURIComponent(name));
+    if (address === location.href) return;
+    try { history.replaceState(history.state, "", address); } catch { /* refused: the address stays as it was */ }
+  }
+  /** Browsers limit how often an address can change, so wait for a held arrow key to stop. */
+  function showAddressSoon() {
+    clearTimeout(addressing);
+    addressing = setTimeout(showAddress, 100);
+  }
+
   function renderPane() {
+    showAddressSoon();
     const pane = $("pane"), found = state.reading;
     pane.hidden = $("split").hidden = !found;
     if (!found) { pane.replaceChildren(); return; }
@@ -1818,7 +1837,7 @@ const Model = (() => {
   function followLink() {
     if (location.hash.length < 2) return;
     const found = Model.linked(lanes, location.hash);
-    if (!found) { toast("The swimlane in this link isn\u2019t here. It may have been renamed.", true); return; }
+    if (!found) { toast("The swimlane in this link isn\u2019t here. It may have been renamed.", true); if (state.reading) showAddressSoon(); return; }
     $("query").value = "";
     state.filters = {};
     showFilterValues();
@@ -2069,6 +2088,7 @@ const Model = (() => {
   const STORE = "swimlanes:" + location.pathname;
 
   function savePlace() {
+    if (addressing) showAddress();
     const find = new Map();
     for (const lane of lanes) for (const node of lane.nodes) find.set(Model.keyOf(lane, node), [lane, node]);
     const place = key => find.has(key) ? Model.placeOf(...find.get(key)) : null;
@@ -2090,7 +2110,7 @@ const Model = (() => {
       current: place(state.current), open: place(state.open), seen, top: list.scrollTop,
       paneTop: fields ? fields.scrollTop : 0, paneSize: $("pane").style.getPropertyValue("--pane"),
       filtering: !$("filters").hidden,
-      link: location.hash, // already followed, so a reload stays where the person went next
+      link: location.hash, // already followed, so a reload keeps the place as it is
       // Only what the keyboard was on. After a click, nothing shows a focus ring, and it shouldn't start to.
       focus: !focused.matches(":focus-visible") ? null : focused.closest("#list") ? "list" : focused.closest(".fields") ? ".fields"
         : filter ? `[data-filter="${filter}"]` + (end ? `[data-end="${end}"]` : "") : focused.id && "#" + focused.id,

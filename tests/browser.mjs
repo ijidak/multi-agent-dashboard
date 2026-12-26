@@ -134,6 +134,7 @@ export async function openBrowser() {
     const timer = setTimeout(() => chrome.kill(), 5000);
     await exited;
     clearTimeout(timer);
+    chrome.stderr.destroy(); // Chrome's updater can outlive it and hold this open, which would keep Node waiting
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
   return { newPage, close };
