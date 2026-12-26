@@ -63,6 +63,7 @@ On Windows, use `py -3` in place of `python3`. The page is written to `build/pre
 - **Stay current:** the page loads new data when you come back to its tab. See [Your own dashboard](#your-own-dashboard).
 - **Find:** search, filter or sort from the bar at the top. See [Finding something](#finding-something).
 - **Copy Details:** the two overlapping squares copy one node as Markdown.
+- **Copy Resume Command:** the triangle copies a command that reopens the agent session. See [Resuming a session](#resuming-a-session).
 - **Mark Done** and **Reopen:** in Chrome and Edge, the archive box marks a swimlane done, and the curved arrow
   reopens a finished one. See [Marking swimlanes done](#marking-swimlanes-done).
 - **Copy Done Prompt:** the circled check copies a prompt to paste into your agent, which marks the
@@ -142,6 +143,24 @@ If `open` picks the wrong browser, name one in the `BROWSER` environment variabl
   that saves puts it in the history. `swimlanes.py list` shows it straight away.
 - **Safari and Firefox** don't let a page save to a folder, so they show only Copy Done Prompt. So does a copy made
   with `export`.
+
+### Resuming a session
+
+**Copy Resume Command** is on every node of a Claude Code or Codex swimlane. Paste what it copies into a terminal and
+press Enter:
+
+```sh
+cd ~/shop && claude --resume 4f1c0c0b-4ab0-4063-a5ca-a3387c1a8741
+cd ~/shop && codex resume 9a2b5ffe-e6ae-4fec-aad7-1c777531578f
+```
+
+- **It opens the whole session,** at its latest turn, whichever node you copy it from.
+- **Close the session first** if it's still open somewhere else, so that two copies don't carry on separately.
+- **It works on the computer the session ran on.** It fails if the folder is gone or the agent has deleted the session. Claude
+  Code deletes old ones after `cleanupPeriodDays` in its settings.
+- **Sessions from the desktop apps** open in the terminal.
+- **On Windows,** paste it into PowerShell, not Command Prompt.
+- **Other agents** have no button, because the page doesn't know their command.
 
 ## What's here
 

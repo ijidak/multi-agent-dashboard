@@ -114,6 +114,25 @@ test("both copy buttons put the right text on the clipboard", { skip }, async ()
   assert.equal(await page.clipboard(), details);
 });
 
+test("Copy Resume Command is on every node whose session can be resumed", { skip }, async () => {
+  const page = await browser.newPage(sample), row = await rowOf(page, "nightly stock count");
+  const buttons = n => page.run(at => [...document.querySelectorAll(".row")[at].querySelectorAll(".copy .act")].map(button => button.title), n);
+  await page.run(n => document.querySelectorAll(".row")[n].querySelector('[data-act="copy-resume"]').setAttribute("id", "resume"), row);
+  await page.click("#resume");
+  const command = "cd ~/code/warehouse && claude --resume 9ab62b5e-f34a-4854-a8bf-df7ee0102229";
+  assert.equal(await page.clipboard(), command);
+  assert.equal(await page.run(() => document.getElementById("resume").innerText.trim()), "Copied");
+  assert.match(await page.run(() => document.getElementById("live").textContent), /Paste it into a terminal/);
+  assert.equal(await pane(page), null, "copying doesn't open the pane");
+  await page.click(".row .twist", row);
+  assert.deepEqual(await buttons(row + 1), ["Copy Resume Command", "Copy Details"], "a node below the root has it too");
+  await page.click(".row .goal", row + 1);
+  await page.click('.pane [data-act="copy-resume"]');
+  assert.equal(await page.clipboard(), command);
+  assert.deepEqual(await buttons(await rowOf(page, "trail")), ["Copy Details"], "not for an agent it doesn't know how to resume");
+  assert.deepEqual(page.problems, []);
+});
+
 test("copying still works where the browser blocks the clipboard interface", { skip }, async () => {
   const page = await browser.newPage(sample);
   await page.run(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("blocked")); });
