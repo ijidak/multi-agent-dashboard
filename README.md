@@ -143,6 +143,19 @@ If `open` picks the wrong browser, name one in the `BROWSER` environment variabl
 - **Safari and Firefox** don't let a page save to a folder, so they don't show these buttons. Neither does a copy made
   with `export`. There, ask your agent to mark the swimlane done, or run `swimlanes.py done NAME`.
 
+### Linking to a swimlane
+
+Add `#` and the name of a swimlane or node to the page's address, and it opens there:
+
+```
+file:///Users/sam/agent-swimlanes/swimlanes.html#2026-01-31-09-30-00-fix-the-login-bug
+```
+
+- **Each session has its own link:** `~/agent-swimlanes/links/SESSION.html` always opens that session's current
+  swimlane. It's written at the session's next prompt, so a session that was idle since you updated has none yet.
+- **In a status line,** link to that file. The page's `<title>` is the swimlane's name, to show as the link's text.
+- **An old name still works** after a swimlane gets its real goal.
+
 ### Resuming a session
 
 **Copy Resume Command** is on every node of a Claude Code or Codex swimlane. Paste what it copies into a terminal and

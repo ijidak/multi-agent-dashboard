@@ -101,8 +101,9 @@ that prompt, where it belongs.
 
 Besides the files in [`docs/data-format.md`](../docs/data-format.md), the data folder holds
 `session-notes.json`, which remembers facts about a turn in progress
-([ADR 0008](adrs/0008-session-notes.md)), and `swimlanes.backup.html`, the page as it was before the last
-`upgrade-page`.
+([ADR 0008](adrs/0008-session-notes.md)), `swimlanes.backup.html`, the page as it was before the last
+`upgrade-page`, and `links/`, with a small page for each session that opens its swimlane
+([ADR 0021](adrs/0021-links-to-a-swimlane.md)). `Store.save()` updates it, and `followLink()` in the page reads the address.
 
 ## Speed
 

@@ -472,3 +472,36 @@ test("a copy, and a browser that can't write to folders, have no button that mar
   copyFileSync(live, copy);
   assert.deepEqual(await buttons(await open({}, copy)), ["Copy Resume Command", "Copy Details"]);
 });
+
+test("a link opens its swimlane, and a reload keeps where you went next", { skip }, async () => {
+  prompt("s1", "please look at why the login page fails");
+  swimlanes("handoff", "--session", "s1", "--text", "It was the token check.");
+  prompt("s2", "draw a new logo");
+  const address = session => pathToFileURL(join(home, "links", session + ".html")).href;
+  const page = await browser.newPage(address("s1"));
+  for (let tries = 0; tries < 100 && !await page.run(() => Boolean(document.querySelector("#pane h2"))).catch(() => false); tries += 1) await later(50);
+  assert.equal(await heading(page), "please look at why the login page fails");
+  const seen = await place(page);
+  assert.equal(seen.selected, "please look at why the login page fails");
+  assert.deepEqual(seen.open, ["please look at why the login page fails"], "it is expanded");
+
+  await page.click(".row .goal", await rowOf(page, "draw a new logo"));
+  await clickRefresh(page);
+  assert.equal(await heading(page), "draw a new logo", "the link isn't followed again");
+
+  // A finished swimlane is in the other folder, and a search could be hiding it.
+  const { swimlaneName } = JSON.parse(swimlanes("show", "--session", "s1", "--json"));
+  swimlanes("done", swimlaneName);
+  const archived = await open({}, live);
+  await archived.run(() => { const box = document.getElementById("query"); box.value = "logo"; box.dispatchEvent(new Event("input")); });
+  await archived.run(name => { location.hash = name; }, swimlaneName);
+  await later(200);
+  assert.equal(await heading(archived), "please look at why the login page fails");
+  assert.equal((await place(archived)).folder, "archived");
+  assert.equal((await place(archived)).query, "");
+
+  await archived.run(() => { location.hash = "no-such-swimlane"; });
+  await later(200);
+  assert.match(await toast(archived), /isn.t here/);
+  assert.deepEqual([...page.problems, ...archived.problems], []);
+});

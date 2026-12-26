@@ -47,6 +47,18 @@ test("a remembered node is found again after it is renamed or moved, but never c
   assert.deepEqual([null, 7, [], ["x"]].map(Model.finder([old])), [null, null, null, null]);
 });
 
+test("a link finds a swimlane or node by name, or by its time if it was renamed", () => {
+  const time = "2026-01-31-09-30-0";
+  const one = lane([node(time + "0-new-name", null), node(time + "1-a", time + "0-new-name"), node(time + "2-b", time + "1-a"), node(time + "2-c", time + "2-b")],
+    { swimlaneName: time + "0-new-name" });
+  const found = hash => Model.linked([one], hash)?.node.name ?? null;
+  assert.equal(found("#" + time + "0-new-name"), time + "0-new-name");
+  assert.equal(found("#" + time + "2-c"), time + "2-c");
+  assert.equal(found("#" + time + "0-old-name"), time + "0-new-name", "renamed");
+  assert.equal(found("#" + time + "2-old"), null, "two nodes share that time, so it isn't guessed");
+  for (const wrong of ["", "#", "#nothing", "#%", undefined]) assert.equal(found(wrong), null);
+});
+
 test("a node with a missing parent, or in a loop, still appears", () => {
   const one = lane([node("root", null), node("lost", "nowhere"), node("x", "y"), node("y", "x"), node("self", "self")]);
   const all = Model.descendantsOf(one, one.root).map(item => item.name);

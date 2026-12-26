@@ -37,6 +37,7 @@ import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 # ---------------------------------------------------------------------------------------------
 # Settings
@@ -98,6 +99,10 @@ def page_path():
 
 def notes_path():
     return home() / "session-notes.json"
+
+
+def links_path():
+    return home() / "links"
 
 
 def absolute(folder):
@@ -345,6 +350,17 @@ def fill_page(page, settings, lines):
 DAMAGE = (ValueError, KeyError, IndexError, TypeError)
 
 
+# A status line reads the name from the title, so keep the title to the name alone.
+LINK_PAGE = """<!DOCTYPE html>
+<meta charset="utf-8">
+<title>{name}</title>
+<script>location.replace("../swimlanes.html#{name}")</script>
+<a href="../swimlanes.html#{name}">Open the swimlane</a>
+"""
+LINK_SESSION = re.compile(r"[A-Za-z0-9_-]{1,100}")
+LINKS_KEPT = 200
+
+
 class Lane:
     """One swimlane. Its line is parsed only when needed, which keeps writes fast."""
 
@@ -394,6 +410,7 @@ class Store:
         start, end = tag_span(page, "swimlane-data")
         self.lanes = [Lane(line.strip()) for line in page[start:end].split("\n") if line.strip()]
         self.applied = []  # pending files to delete once their changes are saved
+        self.touched = set()  # sessions whose link may need to change
         # Short-lived facts about each session's turn. See architecture/adrs/0008-session-notes.md
         try:
             self.notes = json.loads(notes_path().read_text(encoding="utf-8"))
@@ -404,6 +421,7 @@ class Store:
     def apply(self, fields):
         if fields["type"] not in CHANGES:
             raise Problem("Unknown kind of change: {}".format(fields["type"]))
+        self.touched.add(fields.get("session"))
         return CHANGES[fields["type"]](self, fields)
 
     def apply_pending(self, saving):
@@ -434,6 +452,29 @@ class Store:
         for file in self.applied:
             with contextlib.suppress(OSError):  # applying it twice is harmless
                 file.unlink()
+        with contextlib.suppress(OSError):  # the history is saved, and a link is only a convenience
+            self.save_links()
+
+    def save_links(self):
+        """Give each session that changed a small page that opens the dashboard at its swimlane.
+
+        See architecture/adrs/0021-links-to-a-swimlane.md
+        """
+        for session in self.touched:
+            if not LINK_SESSION.fullmatch(session or ""):
+                continue  # not safe as a file name
+            lane = self.current_lane(session)
+            if lane is None:
+                continue
+            path, text = links_path() / (session + ".html"), LINK_PAGE.format(name=quote(lane.name))
+            with contextlib.suppress(OSError):
+                if path.read_text(encoding="utf-8") == text:
+                    continue
+            links_path().mkdir(mode=0o700, exist_ok=True)
+            replace_file(path, text)
+            links = sorted(links_path().glob("*.html"), key=lambda link: link.stat().st_mtime, reverse=True)
+            for old in links[LINKS_KEPT:]:
+                old.unlink()
 
     # Finding things
 

@@ -420,6 +420,36 @@ class CommandTests(TestCase):
         self.assertEqual((self.lanes()[0]["status"], self.lanes()[0]["doneAt"]), ("active", None))
         self.assertIn("list --all", self.run_command("done", "nothing", fails=True))
 
+    def link(self, session="s1"):
+        return (self.home / "links" / (session + ".html")).read_text(encoding="utf-8")
+
+    def test_each_session_has_a_link_to_its_current_swimlane(self):
+        self.prompt()
+        self.update(goal="Repair the token check")
+        name = self.lanes()[0]["swimlaneName"]
+        self.assertIn("<title>{}</title>".format(name), self.link())
+        self.assertIn("../swimlanes.html#{}".format(name), self.link())
+        self.prompt("Draw a logo")
+        self.run_command("new-lane", "--session", "s1")
+        self.assertIn("draw-a-logo</title>", self.link())
+        self.prompt("Water the plants", session="s2")
+        self.assertIn("draw-a-logo</title>", self.link())
+        self.assertIn("water-the-plants</title>", self.link("s2"))
+
+    def test_a_link_never_leaves_its_folder_and_never_stops_a_save(self):
+        self.prompt(session="../../outside")
+        self.assertFalse((self.home / "links").exists())
+        (self.home / "links").write_text("in the way", encoding="utf-8")
+        self.prompt("Recorded anyway", session="s2")
+        self.assertEqual(len(self.lanes()), 2)
+
+    def test_old_links_are_removed(self):
+        with mock.patch.object(swimlanes, "LINKS_KEPT", 2):
+            for number in range(4):
+                self.prompt(session="s{}".format(number))
+                os.utime(self.home / "links" / "s{}.html".format(number), (number + 1, number + 1))
+        self.assertEqual(sorted(file.name for file in (self.home / "links").iterdir()), ["s2.html", "s3.html"])
+
     def test_a_session_can_change_surface(self):
         self.prompt("One")
         self.prompt("Two", surface="Claude Code Desktop")

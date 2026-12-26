@@ -748,6 +748,22 @@ const Model = (() => {
     };
   }
 
+  /** The swimlane or node that the end of the page's address names, as { lane, node }, or null. A name
+      changes once, but it starts with the time, so an old one still works if only one thing has that time. */
+  function linked(lanes, hash) {
+    let name = text(hash).replace(/^#/, "");
+    try { name = decodeURIComponent(name); } catch { /* use it as it is */ }
+    if (!name) return null;
+    const lane = lanes.find(item => item.name === name);
+    if (lane) return { lane, node: lane.root };
+    const nodes = lanes.flatMap(item => item.nodes.map(node => ({ lane: item, node })));
+    const exact = nodes.find(({ node }) => text(node.name) === name);
+    if (exact) return exact;
+    const time = /^\d{4}(-\d\d){5}(?=-)/.exec(name)?.[0];
+    const similar = time ? nodes.filter(({ node }) => text(node.name).startsWith(time + "-")) : [];
+    return similar.length === 1 ? similar[0] : null;
+  }
+
   /* ---------- meaning ---------- */
 
   function kindOf(actor, userName) {
@@ -1191,7 +1207,7 @@ const Model = (() => {
   }
 
   return { text, list, readSettings, readLanes, newestFirst, oldestFirst, childrenOf, parentOf, hasChildren, descendantsOf, treeOf, keyOf,
-    placeOf, finder,
+    placeOf, finder, linked,
     rowsOf, kindOf, waitsOnPerson, codeBlock, nodeMarkdown, resumeCommand, lanesInPage, changeFile, sameLane, applyWaiting, safeUrl, parseBlocks, parseInline,
     readQuery, searchText, matchesSearch, rangesOf, FILTERS, filterChoices, activeFilters, findMatches, waysTo };
 })();
@@ -1797,6 +1813,22 @@ const Model = (() => {
     openPane(key);
   }
 
+  /** Open the swimlane or node that the page's address names, such as swimlanes.html#2026-01-31-09-30-00-fix-it.
+      See architecture/adrs/0021. */
+  function followLink() {
+    if (location.hash.length < 2) return;
+    const found = Model.linked(lanes, location.hash);
+    if (!found) { toast("The swimlane in this link isn\u2019t here. It may have been renamed.", true); return; }
+    $("query").value = "";
+    state.filters = {};
+    showFilterValues();
+    state.open = state.reading = state.current = null;
+    state.folder = FOLDERS.find(item => item.holds(found.lane)).id;
+    refresh();
+    reveal(found.lane, found.node);
+    toggle(rowAt(Model.keyOf(found.lane, found.node)), true);
+  }
+
   /* ---------- search, filters and sorting ---------- */
 
   let typing = 0, filling = 0;
@@ -2058,6 +2090,7 @@ const Model = (() => {
       current: place(state.current), open: place(state.open), seen, top: list.scrollTop,
       paneTop: fields ? fields.scrollTop : 0, paneSize: $("pane").style.getPropertyValue("--pane"),
       filtering: !$("filters").hidden,
+      link: location.hash, // already followed, so a reload stays where the person went next
       // Only what the keyboard was on. After a click, nothing shows a focus ring, and it shouldn't start to.
       focus: !focused.matches(":focus-visible") ? null : focused.closest("#list") ? "list" : focused.closest(".fields") ? ".fields"
         : filter ? `[data-filter="${filter}"]` + (end ? `[data-end="${end}"]` : "") : focused.id && "#" + focused.id,
@@ -2192,12 +2225,15 @@ const Model = (() => {
   $("refresh").addEventListener("click", reload);
   window.addEventListener("pagehide", savePlace);
 
+  window.addEventListener("hashchange", followLink);
+
   $("search").hidden = $("finder").hidden = !lanes.length;
   renderLegend();
   showLoaded();
   const saved = savedPlace();
   try {
     if (saved) restorePlace(saved); else renderList();
+    if (saved?.link !== location.hash) followLink();
   } catch { // never let a saved place stop the page from opening
     Object.assign(state, { folder: "active", expanded: new Set(), current: null, open: null, reading: null, search: Model.readQuery(""), filters: {}, matches: null, before: null });
     $("query").value = "";
