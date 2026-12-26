@@ -467,8 +467,8 @@ test("a folder that isn't the tracker's is refused", { skip }, async () => {
 
 test("a copy, and a browser that can't write to folders, have no button that marks a swimlane done", { skip }, async () => {
   const buttons = page => page.run(() => [...document.querySelectorAll(".row:first-child .act")].map(button => button.title));
-  assert.deepEqual(await buttons(await open()), ["Mark Done", "Copy Details"]);
+  assert.deepEqual(await buttons(await open()), ["Mark Done", "Copy Resume Command", "Copy Details"]);
   const copy = join(home, "copy.html");
   copyFileSync(live, copy);
-  assert.deepEqual(await buttons(await open({}, copy)), ["Copy Details"]);
+  assert.deepEqual(await buttons(await open({}, copy)), ["Copy Resume Command", "Copy Details"]);
 });

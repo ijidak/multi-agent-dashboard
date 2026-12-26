@@ -68,6 +68,10 @@ opens. Anything new in `state` that a person would miss after a reload belongs i
 the rules.
 
 A line of data that can't be read is counted in a notice and doesn't stop the others.
+
+`resumeCommand()` builds the command that reopens a node's session
+([ADR 0020](adrs/0020-copying-a-resume-command.md)).
+
 [ADR 0007](adrs/0007-dashboard-layout-and-colors.md) covers the original layout, colors and safety rules.
 [ADR 0017](adrs/0017-dashboard-themes.md) describes the current layout and how the browser remembers
 appearance separately from the tab's place and the history. When changing colors, update both sets of

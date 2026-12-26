@@ -248,7 +248,7 @@ kbd { font: 12px/21px var(--sans); min-width: 22px; padding: 0 5px; text-align: 
 .columns, .row {
   --indent: min(calc(var(--depth, 0) * 5px), 25cqw);
   display: grid; align-items: center;
-  grid-template-columns: calc(44px + var(--indent)) 164px minmax(0, 1fr) 17% 168px var(--done-size, 40px) 40px;
+  grid-template-columns: calc(44px + var(--indent)) 164px minmax(0, 1fr) 17% 168px var(--done-size, 40px) 76px;
   padding-right: 16px;
 }
 .columns { flex: none; height: 42px; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--nested); }
@@ -296,6 +296,7 @@ mark { border-radius: 3px; background: var(--match-word); color: var(--ink); }
 .done { grid-area: done; }
 .copy { grid-area: copy; }
 .done, .copy { justify-self: center; position: relative; }
+.copy { display: flex; gap: 2px; justify-self: end; }
 body:not(.can-mark) { --done-size: 0px; }
 
 .act {
@@ -407,7 +408,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- narrower windows */
 @container main (max-width: 960px) {
-  .columns, .row { grid-template-columns: calc(36px + var(--indent)) 138px minmax(0, 1fr) 144px 146px 36px 36px; padding-right: 8px; }
+  .columns, .row { grid-template-columns: calc(36px + var(--indent)) 138px minmax(0, 1fr) 144px 146px var(--done-size, 36px) 72px; padding-right: 8px; }
   .who { gap: 7px; }
   .fields { grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; padding-left: 24px; }
   .facts > div { grid-template-columns: 92px minmax(0, 1fr); }
@@ -420,7 +421,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .row, .row.child {
     --indent: min(calc(var(--depth) * 5px), 30cqw);
     grid-template: "chev who date done copy" 28px "chev goal turn done copy" minmax(28px, auto) /
-                   calc(36px + var(--indent)) minmax(0, 1fr) minmax(144px, auto) var(--done-size, 36px) 36px;
+                   calc(36px + var(--indent)) minmax(0, 1fr) minmax(144px, auto) var(--done-size, 36px) 72px;
     padding: 9px 8px 10px 0; contain-intrinsic-size: auto 56px;
   }
   .chev { align-self: start; margin-top: -2px; }
@@ -440,7 +441,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .finder { gap: 6px; }
   .row, .row.child {
     grid-template-areas: "chev who date date date" "chev goal goal goal goal" "chev turn turn done copy";
-    grid-template-columns: calc(32px + var(--indent)) minmax(0, 1fr) auto var(--done-size, 36px) 36px;
+    grid-template-columns: calc(32px + var(--indent)) minmax(0, 1fr) auto var(--done-size, 36px) 72px;
     grid-template-rows: 28px auto 36px; contain-intrinsic-size: auto 92px;
     padding: 10px 8px 5px 0;
   }
@@ -512,6 +513,7 @@ pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   <symbol id="i-active" viewBox="0 0 16 16"><path d="M1.8 9.2 3.7 3.400a1 1 0 0 1 1-.7h6.600a1 1 0 0 1 1 .7l1.9 5.800v3.300a1 1 0 0 1-1 1H2.800a1 1 0 0 1-1-1zM1.8 9.200h3.500c.3 1.3 1.3 2 2.7 2s2.4-.7 2.7-2h3.5"/></symbol>
   <symbol id="i-done" viewBox="0 0 16 16"><path d="M1.8 2.800h12.400v3H1.800zM2.8 5.800v6.500a1 1 0 0 0 1 1h8.400a1 1 0 0 0 1-1V5.800M6.3 8.500h3.4"/></symbol>
   <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 3.200A1.6 1.6 0 0 0 9 2H3.600A1.6 1.6 0 0 0 2 3.600V9a1.6 1.6 0 0 0 1.2 1.5"/></symbol>
+  <symbol id="i-resume" viewBox="0 0 16 16"><path d="M4.8 2.8v10.400L13 8z"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="m2.8 8.5 3.4 3.4 7-7.5"/></symbol>
   <symbol id="i-finish" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="m5.3 8.2 1.9 1.9 3.5-3.9"/></symbol>
   <symbol id="i-reopen" viewBox="0 0 16 16"><path d="M5.500 2.500 2.500 5.500l3 3M2.500 5.500h7a4 4 0 0 1 0 8H6"/></symbol>
@@ -981,6 +983,24 @@ const Model = (() => {
     return FIELDS.map(field => `## ${field}\n\n${body[field]}`).join("\n\n") + "\n";
   }
 
+  const RESUME = { Claude: "claude --resume", Codex: "codex resume" };
+
+  /** What to paste into a terminal to carry on with a node's session, or null if this page can't tell.
+      The folder and the ID are stored text, so both are checked or quoted: the shell must never run part of them.
+      It has no line break at the end, so nothing runs until the person presses Enter. */
+  function resumeCommand(lane, node) {
+    const session = lane.sessions.filter(item => Object.hasOwn(RESUME, text(item?.agent)) && /^\w[\w-]*$/.test(text(item.id))).pop();
+    const folder = text(node.startDirectory) || text(lane.root.startDirectory);
+    if (!session || /[\u0000-\u001f\u007f-\u009f]/.test(folder)) return null;
+    const resume = `${RESUME[session.agent]} ${session.id}`;
+    // Windows PowerShell has no "&&", and doubles a quote where other shells end the text and start again.
+    // It also takes curly quotes for straight ones.
+    if (/^([a-z]:[\\/]|\\\\)/i.test(folder)) return `cd ${/^[\w:\\/.-]+$/.test(folder) ? folder : `'${folder.replace(/['\u2018-\u201b]/g, "$&$&")}'`}; ${resume}`;
+    const [, home, rest] = /^(~\/|~$)?([^]*)$/.exec(folder); // a shell doesn't expand ~ inside quotes
+    if (!home && !rest.startsWith("/")) return null;
+    return `cd ${home || ""}${/^[\w/.-]*$/.test(rest) ? rest : `'${rest.replaceAll("'", "'\\''")}'`} && ${resume}`;
+  }
+
   /** The first line is fixed by docs/data-format.md: hooks look for it. */
   /** A change for swimlanes.py to make, as a file for its pending folder. See docs/data-format.md. */
   function changeFile(kind, name, date = new Date(), chance = Math.random()) {
@@ -1172,7 +1192,7 @@ const Model = (() => {
 
   return { text, list, readSettings, readLanes, newestFirst, oldestFirst, childrenOf, parentOf, hasChildren, descendantsOf, treeOf, keyOf,
     placeOf, finder,
-    rowsOf, kindOf, waitsOnPerson, codeBlock, nodeMarkdown, lanesInPage, changeFile, sameLane, applyWaiting, safeUrl, parseBlocks, parseInline,
+    rowsOf, kindOf, waitsOnPerson, codeBlock, nodeMarkdown, resumeCommand, lanesInPage, changeFile, sameLane, applyWaiting, safeUrl, parseBlocks, parseInline,
     readQuery, searchText, matchesSearch, rangesOf, FILTERS, filterChoices, activeFilters, findMatches, waysTo };
 })();
 </script>
@@ -1267,17 +1287,22 @@ const Model = (() => {
     return el("button", { class: "act " + extra, type: "button", title: label, "aria-label": label, "data-act": action, tabindex: "-1" },
       icon(iconName), el("span", { class: "label" }, el("span", { class: "was" }, label), said));
   }
-  async function runCopy(button, node, words = null) {
+  function resumeButton(lane, node) {
+    return Model.resumeCommand(lane, node) && copyButton("Copy Resume Command", "resume", "copy-resume");
+  }
+  async function runCopy(button, lane, node, words = null) {
+    const resume = button.dataset.act === "copy-resume";
+    if (resume) words = Model.resumeCommand(lane, node);
     const copied = await copyText(words ?? Model.nodeMarkdown(node));
     const use = button.querySelector("use"), said = button.querySelector(".now");
     said.textContent = copied ? "Copied" : "Not copied";
     use.setAttribute("href", copied ? "#i-check" : "#i-close");
     button.classList.add("said");
-    $("live").textContent = !copied ? "The browser blocked copying." : words ? "Copied." : "Details copied.";
+    $("live").textContent = !copied ? "The browser blocked copying." : resume ? "Resume command copied. Paste it into a terminal." : words ? "Copied." : "Details copied.";
     clearTimeout(button.timer);
     button.timer = setTimeout(() => {
       button.classList.remove("said");
-      use.setAttribute("href", "#i-copy");
+      use.setAttribute("href", resume ? "#i-resume" : "#i-copy");
       $("live").textContent = "";
     }, 1800);
   }
@@ -1343,7 +1368,7 @@ const Model = (() => {
       const box = $("choose"), path = ownFolder(), mac = /Mac/.test(navigator.platform);
       const copy = copyButton("Copy", "copy", "copy-path");
       copy.tabIndex = 0;
-      copy.addEventListener("click", () => runCopy(copy, null, path));
+      copy.addEventListener("click", () => runCopy(copy, null, null, path));
       let picked = null;
       box.replaceChildren(
         el("h2", { id: "choose-title" }, "Choose your swimlanes folder"),
@@ -1492,7 +1517,7 @@ const Model = (() => {
       turnCell(lane, node),
       isRoot && CAN_MARK ? el("span", { class: "done", role: "gridcell" }, doneButton(lane)) : null,
       el("time", { class: "date", role: "gridcell", datetime: text(node.timestamp), title: when(node.timestamp, true) }, when(node.timestamp)),
-      el("span", { class: "copy", role: "gridcell" }, copyButton("Copy Details", "copy", "copy-details")));
+      el("span", { class: "copy", role: "gridcell" }, resumeButton(lane, node), copyButton("Copy Details", "copy", "copy-details")));
     return row;
   }
 
@@ -1724,10 +1749,10 @@ const Model = (() => {
     fact("Swimlane status", lane.done ? "Done" + (lane.doneAt ? " " + when(lane.doneAt) : "") : "Active");
     fact(lane.sessions.length === 1 ? "Session" : "Sessions", ...lane.sessions.flatMap(item => [text(item.surface) || text(item.agent) || "Unknown app", el("dd", { class: "path" }, text(item.id))]));
 
-    const tools = el("div", { class: "tools" }, ...(isRoot && CAN_MARK ? [doneButton(lane)] : []), copyButton("Copy Details", "copy", "copy-details"));
+    const tools = el("div", { class: "tools" }, ...(isRoot && CAN_MARK ? [doneButton(lane)] : []), resumeButton(lane, node) || "", copyButton("Copy Details", "copy", "copy-details"));
     for (const button of tools.children) {
       button.tabIndex = 0;
-      button.addEventListener("click", () => button.dataset.act === "mark" ? mark(lane) : runCopy(button, node));
+      button.addEventListener("click", () => button.dataset.act === "mark" ? mark(lane) : runCopy(button, lane, node));
     }
     pane.replaceChildren(
       el("header", { class: "head is-" + which }, avatar(which),
@@ -1930,7 +1955,7 @@ const Model = (() => {
     if (!button) openPane(item.key);
     else if (button.dataset.act === "toggle") toggle(index, !state.expanded.has(item.key), event.shiftKey);
     else if (button.dataset.act === "mark") mark(item.lane);
-    else runCopy(button, item.node);
+    else runCopy(button, item.lane, item.node);
   });
 
   function showFolder(id) {

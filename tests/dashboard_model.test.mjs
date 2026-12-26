@@ -84,6 +84,35 @@ test("the fence is longer than any run of backticks in the prompt", () => {
   }
 });
 
+test("the resume command goes to the session's folder and names its session", () => {
+  const command = (startDirectory, sessions = [{ agent: "Claude", id: "4f1c-9a" }], root = null) => {
+    const one = lane([node("root", null, { startDirectory: root }), node("a", "root", { startDirectory })], { sessions });
+    return Model.resumeCommand(one, one.nodes[1]);
+  };
+  const codex = [{ agent: "Codex", id: "9a2b" }];
+  assert.equal(command("/home/sam/shop"), "cd /home/sam/shop && claude --resume 4f1c-9a");
+  assert.equal(command("/home/sam/shop", codex), "cd /home/sam/shop && codex resume 9a2b");
+  assert.equal(command("~/shop"), "cd ~/shop && claude --resume 4f1c-9a");
+  assert.equal(command("~/my shop"), "cd ~/'my shop' && claude --resume 4f1c-9a", "a shell doesn't expand ~ in quotes");
+  assert.equal(command("/a/Sam's $(shop) `x`"), "cd '/a/Sam'\\''s $(shop) `x`' && claude --resume 4f1c-9a");
+  assert.equal(command("C:\\code\\shop", codex), "cd C:\\code\\shop; codex resume 9a2b", "Windows PowerShell has no &&");
+  assert.equal(command("C:\\Sam's shop"), "cd 'C:\\Sam''s shop'; claude --resume 4f1c-9a");
+  assert.equal(command("C:\\a\u2019; calc"), "cd 'C:\\a\u2019\u2019; calc'; claude --resume 4f1c-9a", "PowerShell ends the text at a curly quote too");
+  assert.equal(command(null, undefined, "/home/sam/shop"), "cd /home/sam/shop && claude --resume 4f1c-9a", "the root's folder stands in");
+  assert.equal(command("/shop", [{ agent: "Claude", id: "old" }, { agent: "Codex", id: "new" }]), "cd /shop && codex resume new");
+});
+
+test("there is no resume command when it wouldn't be right or safe", () => {
+  const command = (startDirectory, sessions) => {
+    const one = lane([node("root", null, { startDirectory })], { sessions });
+    return Model.resumeCommand(one, one.root);
+  };
+  const claude = id => [{ agent: "Claude", id }];
+  for (const id of ["", undefined, "a; rm -rf x", "$(x)", "--help", "a\nb", "a b"]) assert.equal(command("/shop", claude(id)), null, String(id));
+  for (const folder of [null, "", "shop", "-", "~sam/shop", "/shop\nrm -rf x", "/shop\u001b[201~"]) assert.equal(command(folder, claude("4f1c")), null, String(folder));
+  for (const sessions of [undefined, [], [null], [{ agent: "Gemini", id: "77d0" }], [{ agent: "constructor", id: "77d0" }]]) assert.equal(command("/shop", sessions), null);
+});
+
 test("only http and https addresses become links", () => {
   for (const bad of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html,x", "file:///etc/passwd", "vbscript:x", "//example.com", "nonsense"]) {
     assert.equal(Model.safeUrl(bad), null, bad);
